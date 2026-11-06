@@ -8,6 +8,8 @@ import { Img } from '../images'
 import type { Op } from '../outbox'
 import { SyncLine } from '../ui'
 import { reorderOps, useTrip } from '../useTrip'
+import { useList } from '../useList'
+import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { dateRange, dday, dirUrl, mapUrl, md, todayLocal, weekday } from '../util'
 
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))]
@@ -22,6 +24,8 @@ const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none
 export default function TripPage({ user }: { user: User }) {
   const { tripId = '' } = useParams()
   const { c, err, write } = useTrip(tripId)
+  const L = useList(tripId)
+  const [tripInfo, setTripInfo] = useState(false)
   const toast = useToast()
   const loc = useLocation()
   const [edit, setEdit] = useState<EditTarget>(null)
@@ -63,14 +67,16 @@ export default function TripPage({ user }: { user: User }) {
           <h1>{t.title}</h1>
           <div className="muted small">{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
         </div>
-        <div className="muted small right">{t.members.map((m, i) => <span key={m.id} className={i === c.me ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
+        <div className="muted small right">
+          <button type="button" className="btn sm tripbtn" onClick={() => setTripInfo(true)}>✈ 항공·숙소</button>
+          <div>{t.members.map((m, i) => <span key={m.id} className={i === c.me ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}</div>{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
       </header>
-      <SyncLine err={err} at={c.at} />
+      <SyncLine err={err || (sub === 'memo' ? L.err : null)} at={c.at} />
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
-        <Route path="memo" element={<Soon what="메모" />} />
+        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} write={L.write} />} />
         <Route path="ledger" element={<Soon what="정산" />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
@@ -79,6 +85,7 @@ export default function TripPage({ user }: { user: User }) {
         {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
       </nav>
 
+      {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {edit?.col === 'plan' && <PlanEditor tripId={tripId} item={editItem(c.plan)} days={days} defaultDay={curDay || today} plan={c.plan} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'food' && <FoodEditor item={editItem(c.food)} areas={foodAreas.length ? foodAreas : uniq([t.city, '기타'])} food={c.food}
         defaultArea={area !== '전체' ? area : foodAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}

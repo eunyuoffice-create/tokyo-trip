@@ -16,6 +16,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['img/**'],   // 사진 파일은 미리 저장하지 않고 볼 때 저장(아래 runtimeCaching)
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/__gate/],   // API 는 절대 캐시하지 않음. __gate = 사이트 입장 비밀번호 화면(middleware.js)
         cleanupOutdatedCaches: true,
@@ -30,6 +31,6 @@ export default defineConfig({
   ],
   server: {
     host: true,
-    proxy: { '/api': 'http://localhost:8771' },   // LEDGER_FAKE=1 node dev/server.js 8771
+    proxy: { '/api': 'http://localhost:' + (process.env.API_PORT || 8771) },   // LEDGER_FAKE=1 node dev/server.js 8771 (API_PORT 로 바꿀 수 있음)
   },
 })

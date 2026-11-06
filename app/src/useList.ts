@@ -1,0 +1,69 @@
+// 여행의 메모·지출·송금 (서버 'list' — 개인 항목은 본인 것만). useTrip 과 같은 방식: 저장된 것 먼저 → 서버 → 대기열 얹기, 수정은 바로 반영.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, ApiError, cache } from './api'
+import { onOutbox, pendingOps, send, type Op } from './outbox'
+
+export type Link = { l: string; u: string }
+export type MemoItem = { id: string; text: string; done?: boolean; doneBy?: number | null; who?: number | null; img?: string; ts?: number }
+export type Block =
+  | { k: 'sec'; id: string; title?: string; body?: string; img?: string; links?: Link[] }
+  | { k: 'item'; id: string; title?: string; desc?: string; img?: string; link?: Link | null; done?: boolean }
+export type Leg = { d?: string; no?: string; f?: string; ft?: string; fs?: string; t?: string; tt?: string; ts?: string }
+export type Hotel = { nameJa?: string; nameEn?: string; zip?: string; addrJa?: string; addrEn?: string; tel?: string; addr?: string; cin?: string; cout?: string; q?: string; hv?: number }
+export type Memo = {
+  id: string; type?: 'list' | 'text' | 'doc' | 'flight' | 'hotel'; cat?: string; owner?: number | null; title?: string; tag?: string
+  body?: string; items?: MemoItem[]; images?: string[]; done?: boolean; order?: number; ts?: number; by?: number | string
+  blocks?: Block[]; cover?: string; links?: Link[]; legs?: Leg[]; hotel?: Hotel; kind?: 'move'
+}
+export type ListData = { v: string; me: number | null; memos: Memo[]; expenses: Record<string, unknown>[]; transfers: Record<string, unknown>[]; meta: Record<string, unknown>; at: number }
+
+const COLS = ['memos', 'expenses', 'transfers'] as const
+const key = (tripId: string) => 'v2_list_' + tripId
+const toList = <T,>(o: Record<string, object> | undefined) => Object.entries(o || {}).map(([id, d]) => ({ id, ...d }) as T)
+
+export function applyListOps(d: ListData, ops: Op[]): ListData {
+  const next = { ...d, memos: d.memos.slice(), expenses: d.expenses.slice(), transfers: d.transfers.slice() }
+  for (const op of ops) {
+    if (!(COLS as readonly string[]).includes(op.col)) continue
+    const list = next[op.col as typeof COLS[number]] as { id: string }[]
+    const i = list.findIndex(x => x.id === op.id)
+    if (op.op === 'delete') { if (i >= 0) list.splice(i, 1) }
+    else if (op.op === 'update') { if (i >= 0) list[i] = { ...list[i], ...op.data } }
+    else { const x = { id: op.id, ...op.data }; if (i >= 0) list[i] = x; else list.push(x) }
+  }
+  return next
+}
+
+async function fetchList(tripId: string): Promise<ListData> {
+  const prev = cache.get<ListData>(key(tripId))
+  type Raw = { unchanged?: boolean; v: string; me: number | null; memos: Record<string, object>; expenses: Record<string, object>; transfers: Record<string, object>; meta: Record<string, unknown> }
+  const j = await api<Raw>('list', { tripId, v: prev?.v })
+  if (j.unchanged && prev) { const n = { ...prev, at: Date.now() }; cache.set(key(tripId), n); return n }
+  const n: ListData = { v: j.v, me: j.me, memos: toList<Memo>(j.memos), expenses: toList(j.expenses), transfers: toList(j.transfers), meta: j.meta || {}, at: Date.now() }
+  cache.set(key(tripId), n)
+  return n
+}
+
+export function useList(tripId: string) {
+  const [d, setD] = useState<ListData | null>(() => { const x = cache.get<ListData>(key(tripId)); return x ? applyListOps(x, pendingOps(tripId)) : null })
+  const [err, setErr] = useState<ApiError | null>(null)
+  const alive = useRef(true)
+  const load = useCallback(async () => {
+    try { const x = await fetchList(tripId); if (alive.current) { setD(applyListOps(x, pendingOps(tripId))); setErr(null) } }
+    catch (e) { if (alive.current) setErr(e as ApiError) }
+  }, [tripId])
+  useEffect(() => {
+    alive.current = true; load()
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    window.addEventListener('online', load); document.addEventListener('visibilitychange', onVis)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, 30000)   // 같이 체크하는 메모라 조금 더 자주
+    const off = onOutbox(() => { if (!pendingOps(tripId).length) load() })
+    return () => { alive.current = false; window.removeEventListener('online', load); document.removeEventListener('visibilitychange', onVis); clearInterval(t); off() }
+  }, [tripId, load])
+  const write = useCallback(async (ops: Op[]) => {
+    setD(prev => { if (!prev) return prev; const n = applyListOps(prev, ops); cache.set(key(tripId), { ...n, v: '' }); return n })
+    try { return await send(tripId, ops) }
+    catch (e) { await load(); throw e }
+  }, [tripId, load])
+  return { d, err, load, write }
+}
