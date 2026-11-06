@@ -1,58 +1,78 @@
-// 문서 저장소: 기본은 Neon(Postgres) ledger_docs 테이블, LEDGER_FAKE=1 이면 로컬 JSON 파일(개발용)
+// 문서 저장소: 기본은 Neon(Postgres) ledger_docs 테이블 (Vercel 미리보기는 dbConfig 참고), LEDGER_FAKE=1 이면 로컬 JSON 파일(개발용)
 let impl = null;
 
-function dbUrl() {
+const isPg = v => /^postgres(ql)?:\/\//.test(v || '');
+function prodUrl() {
   const env = process.env;
-  // Vercel 미리보기 배포: Neon 연동이 운영 DB 변수를 Preview 에도 넣어 두고(수정 불가) 있으므로, 미리보기에서는 그걸 절대 쓰지 않고
-  // Preview 전용 PREVIEW_DATABASE_URL(Neon 테스트 브랜치)만 쓴다. 없으면 DB 없음 오류 → 운영 DB에 쓰는 일이 없음 (2026-11-06)
-  if (env.VERCEL_ENV === 'preview') {
-    const pg = v => /^postgres(ql)?:\/\//.test(v || '');
-    if (pg(env.PREVIEW_DATABASE_URL)) return env.PREVIEW_DATABASE_URL;
-    // Vercel Storage 에서 접두어 PREVIEW 로 연결한 DB (PREVIEW_DATABASE_URL 이 아닌 PREVIEW_POSTGRES_URL 등으로 생길 수 있음)
-    const k = Object.keys(env).sort().find(k => k.startsWith('PREVIEW_') && pg(env[k]));
-    return k ? env[k] : '';
-  }
   for (const k of ['DATABASE_URL', 'POSTGRES_URL', 'DATABASE_URL_UNPOOLED', 'POSTGRES_URL_NON_POOLING'])
-    if (env[k] && /^postgres(ql)?:\/\//.test(env[k])) return env[k];
-  const keys = Object.keys(env).filter(k => /^postgres(ql)?:\/\//.test(env[k] || ''));
+    if (isPg(env[k])) return env[k];
+  const keys = Object.keys(env).filter(k => !k.startsWith('PREVIEW_') && isPg(env[k]));
   return keys.length ? env[keys[0]] : '';
 }
+/* 어느 DB의 어느 테이블을 쓸지.
+   운영·로컬: ledger_docs.
+   Vercel 미리보기(2026-11-06): Neon 연동이 운영 DB 변수를 Preview 에도 넣어 두고 수정 불가라서,
+     - PREVIEW_ 로 시작하는 postgres 변수(별도 DB)가 있으면 그 DB 의 ledger_docs
+     - 없으면 운영 DB 의 **preview_docs** 테이블 (처음 한 번 ledger_docs 를 복사, 사진(images)은 복사 않고 원본에서 읽기만).
+       미리보기 코드는 ledger_docs 에 절대 쓰지 않는다 (아래 neonStore 는 table 에만 씀, source 는 SELECT 만). */
+function dbConfig() {
+  const env = process.env;
+  if (env.VERCEL_ENV === 'preview') {
+    if (isPg(env.PREVIEW_DATABASE_URL)) return { url: env.PREVIEW_DATABASE_URL, table: 'ledger_docs' };
+    const k = Object.keys(env).sort().find(k => k.startsWith('PREVIEW_') && isPg(env[k]));
+    if (k) return { url: env[k], table: 'ledger_docs' };
+    return { url: prodUrl(), table: 'preview_docs', source: 'ledger_docs' };
+  }
+  return { url: prodUrl(), table: 'ledger_docs' };
+}
+const dbUrl = () => dbConfig().url;
 export function dbEnvNames() {
   return Object.keys(process.env).filter(k => /DATABASE|POSTGRES|NEON|PG/i.test(k)).sort();
 }
-// 어느 DB에 붙었는지 확인용 (호스트 이름만, 비밀번호 없음). Neon 브랜치마다 ep-… 가 다르다
-export function dbHost() { try { return new URL(dbUrl()).hostname } catch (_) { return '' } }
+// 어느 DB에 붙었는지 확인용 (호스트 이름·테이블만, 비밀번호 없음)
+export function dbHost() { try { const c = dbConfig(); return new URL(c.url).hostname + ' / ' + c.table } catch (_) { return '' } }
 export function hasDbUrl() { return !!dbUrl() || !!process.env.LEDGER_FAKE; }
 
 async function neonStore() {
-  const url = dbUrl();
+  const { url, table: T, source } = dbConfig();
   if (!url) throw new Error('DB 접속 정보(DATABASE_URL)가 없어요. Vercel → Storage에서 Neon을 이 프로젝트에 연결하고 Redeploy 하세요.');
+  if (!/^(ledger|preview)_docs$/.test(T)) throw new Error('bad table');
   const { neon } = await import('@neondatabase/serverless');
   const sql = neon(url);
-  await sql`CREATE TABLE IF NOT EXISTS ledger_docs (
+  const q = (text, params = []) => sql(text, params);   // 테이블 이름은 위에서 고정된 두 값 중 하나라 문자열로 넣어도 안전
+  await q(`CREATE TABLE IF NOT EXISTS ${T} (
     col text NOT NULL, id text NOT NULL, data jsonb NOT NULL,
-    updated timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (col, id))`;
+    updated timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (col, id))`);
+  if (source) {   // 미리보기 테이블: 처음 한 번 운영 내용 복사 (사진 제외). 표시 행으로 한 번만
+    const done = await q(`SELECT 1 FROM ${T} WHERE col = 'sys' AND id = 'preview-copied'`);
+    if (!done.length) {
+      await q(`INSERT INTO ${T} (col, id, data, updated) SELECT col, id, data, updated FROM ${source} WHERE col <> 'images' ON CONFLICT DO NOTHING`);
+      await q(`INSERT INTO ${T} (col, id, data) VALUES ('sys', 'preview-copied', $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify({ at: Date.now() })]);
+    }
+  }
   return {
     async all(col) {
-      const rows = col ? await sql`SELECT col, id, data FROM ledger_docs WHERE col = ${col}` : await sql`SELECT col, id, data FROM ledger_docs`;
+      const rows = col ? await q(`SELECT col, id, data FROM ${T} WHERE col = $1`, [col]) : await q(`SELECT col, id, data FROM ${T}`);
       return rows.map(r => ({ col: r.col, id: r.id, data: r.data }));
     },
     async get(col, id) {
-      const r = await sql`SELECT data FROM ledger_docs WHERE col = ${col} AND id = ${id}`;
-      return r.length ? r[0].data : null;
+      const r = await q(`SELECT data FROM ${T} WHERE col = $1 AND id = $2`, [col, id]);
+      if (r.length) return r[0].data;
+      if (source && col === 'images') { const o = await q(`SELECT data FROM ${source} WHERE col = 'images' AND id = $1`, [id]); return o.length ? o[0].data : null; }   // 읽기만
+      return null;
     },
     async put(col, id, data) {
-      await sql`INSERT INTO ledger_docs (col, id, data) VALUES (${col}, ${id}, ${JSON.stringify(data)}::jsonb)
-                ON CONFLICT (col, id) DO UPDATE SET data = EXCLUDED.data, updated = now()`;
+      await q(`INSERT INTO ${T} (col, id, data) VALUES ($1, $2, $3::jsonb)
+               ON CONFLICT (col, id) DO UPDATE SET data = EXCLUDED.data, updated = now()`, [col, id, JSON.stringify(data)]);
     },
     async patch(col, id, data) {
-      const r = await sql`UPDATE ledger_docs SET data = data || ${JSON.stringify(data)}::jsonb, updated = now() WHERE col = ${col} AND id = ${id} RETURNING id`;
+      const r = await q(`UPDATE ${T} SET data = data || $3::jsonb, updated = now() WHERE col = $1 AND id = $2 RETURNING id`, [col, id, JSON.stringify(data)]);
       return r.length > 0;
     },
-    async del(col, id) { await sql`DELETE FROM ledger_docs WHERE col = ${col} AND id = ${id}`; },
+    async del(col, id) { await q(`DELETE FROM ${T} WHERE col = $1 AND id = $2`, [col, id]); },
     // 변경 감지용 버전: 행 수 + 마지막 수정 시각 (삭제는 행 수로 잡힘). 내용은 안 읽어서 가볍다
     async version(cols) {
-      const r = await sql`SELECT count(*)::int n, coalesce(max(updated), 'epoch')::text m FROM ledger_docs WHERE col = ANY(${cols})`;
+      const r = await q(`SELECT count(*)::int n, coalesce(max(updated), 'epoch')::text m FROM ${T} WHERE col = ANY($1)`, [cols]);
       return r[0].n + '|' + r[0].m;
     },
   };
