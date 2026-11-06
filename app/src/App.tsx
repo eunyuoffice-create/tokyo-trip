@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { session, type User } from './api'
 import Login from './pages/Login'
@@ -8,6 +8,7 @@ import Admin from './pages/Admin'
 
 export default function App() {
   const [user, setUser] = useState<User | null>(session.user)
+  useEffect(() => { const f = () => setUser(null); window.addEventListener('v2-logout', f); return () => window.removeEventListener('v2-logout', f) }, [])
   if (!user || !session.token) return <Login onLogin={setUser} />
   const logout = () => { session.clear(); setUser(null) }
   return (

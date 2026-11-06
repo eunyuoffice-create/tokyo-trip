@@ -52,7 +52,8 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   }
   const j = await r.json().catch(() => ({ ok: false, error: 'bad_json' }))
   if (!j.ok) {
-    if (j.error === 'auth') session.clear()
+    // 로그인 만료, 또는 서버에 계정이 하나도 없음(다른 DB로 바뀜 등) → 저장된 로그인 지우고 로그인 화면으로
+    if (j.error === 'auth' || j.error === 'not_setup') { session.clear(); window.dispatchEvent(new Event('v2-logout')) }
     throw new ApiError(j.error || 'error', j.error)
   }
   return j as T
