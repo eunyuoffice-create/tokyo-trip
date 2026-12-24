@@ -92,8 +92,8 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
-  // 2026-12-24 새 앱(api/v2)으로 옮기면서 배포 환경에선 닫음: 비밀번호·서명 키가 새 앱과 같은데 여긴 틀림 횟수 제한이 없어 잠금을 우회할 수 있음. 로컬에서 옛 화면 비교용으로만 동작
-  if (process.env.VERCEL_ENV) return res.status(410).json({ ok: false, error: '새 여행 노트로 옮겼어요. 페이지를 새로고침해 주세요' });
+  // 2026-12-24 새 앱(api/v2)으로 옮기면서 배포 환경에선 닫음: 비밀번호·서명 키가 새 앱과 같은데 여긴 틀림 횟수 제한이 없어 잠금을 우회할 수 있음. 로컬도 실제 DB에 붙었을 땐 닫고, 가짜 저장소(LEDGER_FAKE)에서만 동작
+  if (process.env.VERCEL_ENV || !process.env.LEDGER_FAKE) return res.status(410).json({ ok: false, error: '새 여행 노트로 옮겼어요. 페이지를 새로고침해 주세요' });
   try {
     const body = req.method === 'POST' ? parseBody(req.body) : (req.query || {});
     const action = body.action || 'status';

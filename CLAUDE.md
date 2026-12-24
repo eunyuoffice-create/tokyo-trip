@@ -39,3 +39,4 @@
 - 갈 곳 지역 탭도 같은 방식: 순서·빈 지역 `meta/placeAreas {list}`, 소속은 장소의 `area`(맛집 지역과 따로). 장소의 `g`는 탭 안의 작은 제목(묶음). 지역 이름을 바꿀 때 `g`가 그 지역과 같은 이름이면 같이 바꿈.
 - 예시 여행 `/t/example`(`app/src/demo.ts`): 목록 맨 아래 카드에서 들어감. 서버·저장소를 안 쓰고 화면에서만 바뀜(`isDemo` 로 `api`·`send`·`useTrip`·`useList` 에서 갈라짐). 여행 화면에 새 기능을 넣으면 예시에서도 열어 볼 것.
 - 여행 삭제(관리자)는 `trips/<id>.deleted = 시각` 표시만: 목록·링크·읽기·쓰기가 모두 `no_trip` 이 되고 내용은 남음. 관리 화면 [지운 여행]에서 되살림(`admin.restoreTrip`). 여행을 읽는 서버 코드는 `liveTrip()` 을 쓸 것.
+- 로컬 미리보기는 2026-12-24 부터 운영과 **같은 DB**를 봄(은유 요청): `node dev/server.js 8782`(.env DATABASE_URL) + `API_PORT=8782 npx vite --port 5199`. 여기서 고치면 실제 사이트에도 바로 반영됨. 쓰기 시험은 반드시 다른 포트에서 `LEDGER_FAKE=1 LEDGER_FAKE_FILE=<임시 파일>` 로.
