@@ -1,9 +1,12 @@
 // 도쿄 단일 여행 데이터(settings/trip + plan/food/places/meta/memos/expenses/transfers) → 여행 여러 개 구조로 복사.
 // 기존 행은 지우지 않는다(옛 사이트 계속 동작). 이미 있는 행은 건너뜀. dev/migrate-v2.mjs 와 api/v2.js(migrateLegacy) 가 같이 씀.
+import { randomBytes } from 'node:crypto';
 export const LEGACY_COLS = ['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers'];
 
-export async function migrateLegacy(db, { adminName, tripId = 'tokyo-2026-10', title = '도쿄 덕질 여행', apply = false } = {}) {
+export async function migrateLegacy(db, { adminName, tripId, title = '도쿄 덕질 여행', apply = false } = {}) {
   const log = [];
+  // 여행 id 는 초대 링크(/t/<id>)라 추측 못 하게 무작위를 붙임. 이미 옮긴 적이 있으면 그 여행에 이어서
+  if (!tripId) tripId = ((await db.all('trips')).find(r => r.id.startsWith('tokyo-2026-10')) || {}).id || 'tokyo-2026-10-' + randomBytes(8).toString('hex');
   const legacy = await db.get('settings', 'trip');
   if (!legacy) throw new Error('settings/trip 이 없어요 (옮길 도쿄 데이터 없음)');
   const plan = [];

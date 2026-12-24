@@ -11,7 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',            // 새 배포가 있으면 다음 열 때 자동 교체 (옛 화면이 남지 않게)
       manifest: {
         name: '여행 노트', short_name: '여행', lang: 'ko', display: 'standalone',
-        background_color: '#F6F6F3', theme_color: '#F6F6F3', start_url: '/',
+        background_color: '#F6F6F3', theme_color: '#F6F6F3',
+        start_url: undefined,   // 일부러 뺌: 홈 화면에 추가한 그 페이지(초대 링크)로 열림. '/' 로 두면 아이폰에선 로그인이 따로라 친구가 사이트 비밀번호 화면에 막힘
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
       workbox: {

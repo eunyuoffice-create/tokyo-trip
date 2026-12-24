@@ -14,7 +14,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home user={user} onLogout={logout} />} />
-      <Route path="/t/:tripId/*" element={<TripPage user={user} />} />
+      <Route path="/t/:tripId/*" element={<TripPage user={user} onLogout={logout} />} />
       <Route path="/admin" element={user.admin ? <Admin /> : <Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

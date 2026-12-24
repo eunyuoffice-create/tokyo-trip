@@ -13,9 +13,10 @@
 //
 // actions
 //   ping                                    → { ok, db, envNames }
-//   users                                   → { users:[{id,name}] }          로그인 화면 이름 목록 (사이트 입장 비밀번호 뒤)
+//   users                                   → { users:[{id,name}] }          첫 화면(/) 이름 목록. 사이트 입장 비밀번호 쿠키 필요
+//   tripLogin {tripId}                      → { trip:{title,start,end}, users:[{id,name}] }  초대 링크(/t/<id>)의 로그인 화면. 그 여행 멤버만. 공개
 //   bootstrap {sitePw, name, pin}           → 사용자가 하나도 없을 때 첫 관리자 만들기
-//   login     {userId, pin}                 → { token, user }
+//   login     {userId, pin}                 → { token, user }   여러 번 틀리면 'locked' (TRIES)
 //   me        (token)                       → { user, trips:[요약] }
 //   content   (token) {tripId, v?}          → { trip, me, v, plan, food, places, meta } | { unchanged }
 //   list      (token) {tripId, v?}          → { me, v, expenses, transfers, memos, meta } | { unchanged }
@@ -36,6 +37,17 @@ const PRIVATE_COLS = new Set(['expenses', 'memos']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;   // userId·tripId (토큰·컬렉션 이름에 들어가므로 좁게)
 const TOKEN_DAYS = 90;
+// 비밀번호 틀림 제한: 초대 링크 화면은 누구나 열 수 있으므로 숫자 4자리 대입을 막음. [저장 id 접미사, 기간, 최대 횟수]
+const TRIES = [['10m', 10 * 60e3, 5], ['1d', 864e5, 30]];
+const clearTries = (db, userId) => Promise.all(TRIES.map(([k]) => db.del('tries', userId + ':' + k)));
+// 사이트 입장 비밀번호 쿠키 확인 (middleware.js 와 같은 값). /api/v2 는 미들웨어가 막지 않으므로 여기서 확인한다.
+// 로컬 dev/server.js 는 미들웨어가 없어서 V2_GATE=off 로 끔
+function gateOk(req) {
+  const pw = process.env.SITE_PASSWORD;
+  if (!pw || process.env.V2_GATE === 'off') return true;
+  const m = String((req.headers && req.headers.cookie) || '').match(/(?:^|;\s*)trip_gate=([^;]+)/);
+  return !!m && m[1] === createHash('sha256').update('tokyo-trip-gate|v1|' + pw).digest('hex');
+}
 const tcol = (tripId, col) => `t:${tripId}:${col}`;
 
 const hashPin = (secret, pin) => createHash('sha256').update(secret + ':' + String(pin)).digest('hex');
@@ -86,10 +98,20 @@ export default async function handler(req, res) {
     const action = String(body.action || 'ping');
     if (action === 'ping') {
       let db = false; try { await store(); db = true; } catch (_) {}
+      if (!gateOk(req)) return ok(res, { db });
       return ok(res, { db, hasUrl: hasDbUrl(), envNames: dbEnvNames(), dbHost: dbHost(), env: process.env.VERCEL_ENV || 'local' });
     }
     const db = await store();
 
+    // 초대 링크로 연 로그인 화면: 여행 이름과 그 여행 멤버만
+    if (action === 'tripLogin') {
+      const id = String(body.tripId || ''), t = KEY_RE.test(id) && await db.get('trips', id);
+      if (!t) return fail(res, 404, 'no_trip');
+      const p = pubTrip(id, t, await usersMap(db));
+      return ok(res, { trip: { title: p.title, start: p.start, end: p.end }, users: p.members });
+    }
+
+    if (['users', 'migrateLegacy', 'bootstrap'].includes(action) && !gateOk(req)) return fail(res, 401, 'gate');
     if (action === 'users') {
       const users = await usersMap(db);
       const list = Object.entries(users).map(([id, u]) => ({ id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -126,20 +148,16 @@ export default async function handler(req, res) {
       return ok(res, { token: makeToken(secret, id), user: pubUser(id, u) });
     }
 
-    // 사진 한 장 (토큰 없이. id 는 무작위라 추측 어려움, <img> 로 바로 못 쓰니 data URL 로)
-    if (action === 'image') {
-      const doc = await db.get('images', String(body.id || ''));
-      if (!doc) return fail(res, 404, 'not_found');
-      return ok(res, { data: doc.data, w: doc.w, h: doc.h });
-    }
-
     const secret = await secretOf(db, false);
     if (!secret) return fail(res, 200, 'not_setup');
 
     if (action === 'login') {
       const id = String(body.userId || '');
       const u = KEY_RE.test(id) ? await db.get('users', id) : null;
-      if (!u || hashPin(secret, body.pin) !== u.pinHash) return fail(res, 200, 'pin');
+      if (!u) return fail(res, 200, 'pin');
+      for (const [k, ms, max] of TRIES) if (await db.hit('tries', id + ':' + k, ms) > max) return fail(res, 200, 'locked');   // 먼저 세고 나서 확인
+      if (hashPin(secret, body.pin) !== u.pinHash) return fail(res, 200, 'pin');
+      await clearTries(db, id);
       return ok(res, { token: makeToken(secret, id), user: pubUser(id, u) });
     }
 
@@ -148,6 +166,13 @@ export default async function handler(req, res) {
     const user = userId && await db.get('users', userId);
     if (!user) return fail(res, 200, 'auth');
     const isAdmin = !!user.admin;
+
+    // 사진 한 장 (id 는 무작위. <img> 로 바로 못 쓰니 data URL 로)
+    if (action === 'image') {
+      const doc = await db.get('images', String(body.id || ''));
+      if (!doc) return fail(res, 404, 'not_found');
+      return ok(res, { data: doc.data, w: doc.w, h: doc.h });
+    }
 
     if (action === 'me') {
       const users = await usersMap(db);
@@ -170,11 +195,12 @@ export default async function handler(req, res) {
         const id = String(body.userId || ''); const u = KEY_RE.test(id) && await db.get('users', id);
         if (!u || !pinOk(body.pin)) return fail(res, 400, '4~8자리 숫자');
         await db.patch('users', id, { pinHash: hashPin(secret, body.pin) });
+        await clearTries(db, id);   // 비밀번호를 새로 정해 주면 잠금도 풀림
         return ok(res, {});
       }
       if (action === 'admin.saveTrip') {
         const t = body.trip || {};
-        const id = t.id ? String(t.id) : ('tr-' + randomBytes(4).toString('hex'));
+        const id = t.id ? String(t.id) : ('tr-' + randomBytes(8).toString('hex'));
         if (!KEY_RE.test(id)) return fail(res, 400, 'bad id');
         const title = String(t.title || '').trim().slice(0, 40);
         if (!title) return fail(res, 400, '여행 이름이 필요해요');

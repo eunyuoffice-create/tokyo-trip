@@ -69,6 +69,15 @@ async function neonStore() {
       const r = await q(`UPDATE ${T} SET data = data || $3::jsonb, updated = now() WHERE col = $1 AND id = $2 RETURNING id`, [col, id, JSON.stringify(data)]);
       return r.length > 0;
     },
+    // 시도 횟수 +1 (한 문장이라 동시에 여러 번 눌러도 정확). windowMs 가 지났으면 1부터 다시. 돌려주는 값 = 이번까지의 횟수
+    async hit(col, id, windowMs) {
+      const now = Date.now();
+      const r = await q(`INSERT INTO ${T} AS x (col, id, data) VALUES ($1, $2, jsonb_build_object('n', 1, 'at', $3::bigint))
+        ON CONFLICT (col, id) DO UPDATE SET updated = now(), data = CASE WHEN (x.data->>'at')::bigint < $4::bigint THEN EXCLUDED.data
+          ELSE jsonb_build_object('n', (x.data->>'n')::int + 1, 'at', (x.data->>'at')::bigint) END
+        RETURNING (data->>'n')::int AS n`, [col, id, now, now - windowMs]);
+      return r[0].n;
+    },
     async del(col, id) { await q(`DELETE FROM ${T} WHERE col = $1 AND id = $2`, [col, id]); },
     // 변경 감지용 버전: 행 수 + 마지막 수정 시각 (삭제는 행 수로 잡힘). 내용은 안 읽어서 가볍다
     async version(cols) {
@@ -92,6 +101,10 @@ async function fakeStore() {
     async get(col, id) { return mem[key(col, id)] ?? null; },
     async put(col, id, data) { mem[key(col, id)] = data; bump(col); save(); },
     async patch(col, id, data) { const k = key(col, id); if (!(k in mem)) return false; mem[k] = { ...mem[k], ...data }; bump(col); save(); return true; },
+    async hit(col, id, windowMs) {
+      const k = key(col, id), p = mem[k], now = Date.now();
+      mem[k] = p && p.at >= now - windowMs ? { n: p.n + 1, at: p.at } : { n: 1, at: now }; save(); return mem[k].n;
+    },
     async del(col, id) { delete mem[key(col, id)]; bump(col); save(); },
     async version(cols) { return boot + '|' + cols.map(c => ver[c] || 0).join('.'); },
   };

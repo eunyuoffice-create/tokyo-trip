@@ -1,11 +1,13 @@
 // 사이트 입장 비밀번호 (Vercel Edge Middleware)
 // Vercel 환경변수 SITE_PASSWORD 가 있으면 첫 접속 때 비밀번호를 묻고, 맞으면 쿠키(1년)를 남겨 다시 묻지 않는다.
 // 비어 있으면 아무 것도 막지 않는다. /api/ledger 는 옛 사이트(깃허브 페이지 등 다른 출처에서도 부름)라 제외.
-// /api/v2 는 같은 출처에서만 쓰므로 막는다 (로그인 전 이름 목록·비밀번호 대입을 사이트 비밀번호 뒤로).
+// 초대 링크(/t/<여행 id>)는 개인 비밀번호만으로 들어오게, 앱 껍데기(내용 없는 HTML·JS)와 /api/v2 는 막지 않는다.
+// /api/v2 는 스스로 확인: 전체 이름 목록 등은 이 쿠키(gateOk), 여행 내용은 로그인 토큰. 여기 없는 경로(/img 등)는 모두 막힘.
 import { next } from '@vercel/edge';
 export const config = { matcher: ['/((?!api/ledger).*)'] };
 
 const COOKIE = 'trip_gate';
+const OPEN = /^\/(?:$|index\.html$|admin$|t\/|assets\/|api\/v2$|sw\.js$|workbox-[\w-]+\.js$|registerSW\.js$|manifest\.webmanifest$|icon\.svg$)/;
 
 async function token(pw) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tokyo-trip-gate|v1|' + pw));
@@ -16,7 +18,7 @@ function cookieOf(req) {
   return m ? m[1] : '';
 }
 function page(next, wrong) {
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>도쿄 덕질 여행</title>
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>여행 노트</title>
 <style>
 :root{--bg:#F4F5F8;--surface:#fff;--fg:#171C28;--muted:#6B7280;--line:#E2E5EC;--accent:#D9372B;--accent-soft:#FBE9E6}
 
@@ -28,7 +30,7 @@ input:focus{outline:2px solid var(--accent);outline-offset:1px}
 button{margin-top:12px;width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:15px}
 .err{color:var(--accent);font-size:13px;margin:8px 0 0;min-height:18px}
 </style></head><body><form class="card" method="post" action="/__gate">
-<h1>도쿄 덕질 여행 <span style="font-weight:500;color:var(--muted);font-size:13px">10.24–28</span></h1>
+<h1>여행 노트</h1>
 <p>같이 가는 사람만 보는 페이지예요. 입장 비밀번호를 넣어주세요. 이 기기에선 한 번만 물어요.</p>
 <input type="password" name="pw" inputmode="numeric" autocomplete="current-password" autofocus required>
 <input type="hidden" name="next" value="${next.replace(/[^\w\-./?=&%#]/g, '')}">
@@ -41,6 +43,7 @@ export default async function middleware(req) {
   const pw = process.env.SITE_PASSWORD;
   if (!pw) return next({ headers: { 'x-gate': 'open' } });   // 비밀번호 미설정 → 통과 (진단용 헤더)
   const url = new URL(req.url);
+  if (OPEN.test(url.pathname)) return next({ headers: { 'x-gate': 'app' } });
   const want = await token(pw);
 
   if (url.pathname === '/__gate' && req.method === 'POST') {

@@ -36,7 +36,8 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
       </header>
       <SyncLine err={err} at={me?.at} />
       {!me && !err && <p className="muted">불러오는 중…</p>}
-      {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{user.admin ? ' 관리에서 새 여행을 만들어 주세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
+      {user.admin && <Link className="btn primary new-trip" to="/admin?new=1">+ 새 여행 만들기</Link>}
+      {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{user.admin ? ' 위에서 첫 여행을 만들어 보세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
       {upcoming.length > 0 && <Section title="다가오는 여행" trips={upcoming} today={today} />}
       {past.length > 0 && <Section title="지난 여행" trips={past} today={today} />}
     </div>

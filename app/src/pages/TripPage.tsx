@@ -2,10 +2,10 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import type { ColName, Food, Place, PlanItem, Route as R, User } from '../api'
 import { FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
-import { Sheet, useToast } from '../components/Sheet'
+import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
-import type { Op } from '../outbox'
+import { pendingCount, type Op } from '../outbox'
 import { SyncLine } from '../ui'
 import { reorderOps, useTrip } from '../useTrip'
 import { useList } from '../useList'
@@ -21,7 +21,7 @@ function rangeDays(a: string, b: string) {
 }
 const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></svg>
 
-export default function TripPage({ user }: { user: User }) {
+export default function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { tripId = '' } = useParams()
   const { c, err, write } = useTrip(tripId)
   const L = useList(tripId)
@@ -49,6 +49,12 @@ export default function TripPage({ user }: { user: User }) {
     <div className="page">
       <Link to="/" className="back">← 내 여행</Link>
       {err ? <p className="error">{err.code === 'forbidden' ? '이 여행의 멤버가 아니에요' : err.code === 'no_trip' ? '없는 여행이에요' : err.message}</p> : <p className="muted">불러오는 중…</p>}
+      {err?.code === 'forbidden' && <div className="card form">
+        <p>지금 <b>{user.name}</b> 님으로 들어와 있어요. 다른 사람이면 바꿔서 들어가세요.</p>
+        {pendingCount() > 0
+          ? <ArmButton className="btn" label="다른 사람으로 로그인" armedLabel={`보내지 않은 수정 ${pendingCount()}개가 있어요 · 그래도 바꾸기`} onConfirm={onLogout} />
+          : <button type="button" className="btn" onClick={onLogout}>다른 사람으로 로그인</button>}
+      </div>}
     </div>
   )
   const t = c.trip
@@ -96,7 +102,7 @@ export default function TripPage({ user }: { user: User }) {
 }
 
 function Soon({ what }: { what: string }) {
-  return <div className="card empty">{what}은 다음 단계에서 옮겨요. 지금은 기존 사이트에서 써 주세요.</div>
+  return <div className="card empty">{what}은 아직 준비 중이에요.</div>
 }
 function EditBtn({ onClick }: { onClick: () => void }) {
   return <button type="button" className="edit-btn" aria-label="수정" onClick={e => { e.stopPropagation(); onClick() }}><PenIcon /></button>
