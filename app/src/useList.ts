@@ -15,6 +15,7 @@ export type Memo = {
   id: string; type?: 'list' | 'text' | 'doc' | 'flight' | 'hotel'; cat?: string; owner?: number | null; title?: string; tag?: string
   body?: string; items?: MemoItem[]; images?: string[]; done?: boolean; order?: number; ts?: number; by?: number | string
   blocks?: Block[]; cover?: string; links?: Link[]; legs?: Leg[]; hotel?: Hotel; kind?: 'move'
+  country?: string; asOf?: string   // 다른 여행에서 가져온 정보: 원래 나라(이 여행과 다를 때), 언제 정보인지 (YYYY-MM)
 }
 export type ExpItem = { name: string; nameKo: string; qty: number; price: number; sel: boolean; man?: boolean }
 export type Expense = {

@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Img } from '../images'
 import type { Block, Memo, MemoItem } from '../useList'
 import { mapUrl } from '../util'
+import { infoDocOf } from './doc'
 import { Body, copyText, Inline, LinkBtns } from './format'
 import { useToast } from '../components/Sheet'
+import { AsOf } from '../components/Spot'
 import { Sheet } from '../components/Sheet'
 
 export const TRIP_MOVE = 'note-move'   // 도쿄: '공항 ↔ 이케부쿠로' 이동 메모
@@ -14,14 +16,6 @@ export const isList = (m: Memo) => m.type !== 'text' && m.type !== 'flight' && m
 export const memoDone = (m: Memo) => { const it = m.items || []; return isList(m) && it.length ? it.every(i => i.done) : !!m.done }
 export const memoOrder = (m: Memo) => m.order || m.ts || 0
 export const doneLast = <T extends { done?: boolean },>(a: T[]) => [...a.filter(x => !x.done), ...a.filter(x => x.done)]
-
-/** 여행 정보: 옛 모양(list/text)도 문서(doc) 모양으로 */
-export function infoDocOf(m: Memo): Memo {
-  if (m.type === 'doc' || m.type === 'flight' || m.type === 'hotel') return m
-  if (m.type === 'list' || (!m.type && m.items)) return { ...m, type: 'doc', cover: (m.images || [])[0] || '', links: m.links || [],
-    blocks: (m.items || []).map(it => ({ k: 'item', id: it.id, title: it.text, desc: '', img: it.img || '', link: null, done: !!it.done }) as Block) }
-  return { ...m, type: 'doc', cover: (m.images || [])[0] || '', links: m.links || [], blocks: [], body: m.body || '' }
-}
 
 const Check = ({ on }: { on: boolean }) => <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style={{ opacity: on ? 1 : 0 }}><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 export function CheckBox({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
@@ -177,7 +171,7 @@ function Desc({ text }: { text: string }) {
 export function InfoCard({ m, open, onToggleOpen, onBlock, onEdit }: { m: Memo; open: boolean; onToggleOpen: () => void; onBlock: (blockId: string) => void; onEdit: () => void }) {
   return (
     <details className="card minfo" open={open}>
-      <summary onClick={e => { e.preventDefault(); onToggleOpen() }}><h3>{m.title || '제목 없음'}{m.tag && <span className="pill">{m.tag}</span>}</h3><span className="chev" aria-hidden="true" /></summary>
+      <summary onClick={e => { e.preventDefault(); onToggleOpen() }}><h3>{m.title || '제목 없음'}{m.tag && <span className="pill">{m.tag}</span>}<AsOf at={m.asOf} /></h3><span className="chev" aria-hidden="true" /></summary>
       <div className="minfo-b">
         <InfoBody m0={m} onBlock={onBlock} />
         <div className="mfoot"><span /><button type="button" className="btn sm" onClick={onEdit}>수정</button></div>

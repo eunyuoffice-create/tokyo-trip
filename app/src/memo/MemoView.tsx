@@ -5,7 +5,8 @@ import { SortableItem, SortableList } from '../components/Sortable'
 import type { Op } from '../outbox'
 import type { ListData, Memo } from '../useList'
 import { todayLocal } from '../util'
-import { InfoBody, InfoCard, MemoCard, infoDocOf, isInfo, isList, isTripDoc, memoDone, memoOrder, ownerOf, TRIP_MOVE } from './cards'
+import { InfoBody, InfoCard, MemoCard, isInfo, isList, isTripDoc, memoDone, memoOrder, ownerOf, TRIP_MOVE } from './cards'
+import { infoDocOf } from './doc'
 import { InfoEditor, MemoEditor } from './editors'
 
 type Write = (ops: Op[]) => Promise<'sent' | 'queued'>
@@ -19,7 +20,7 @@ export function useMemoSave(write: Write) {
   }
 }
 
-export default function MemoView({ tripId, d, me, people, out, write }: { tripId: string; d: ListData | null; me: number | null; people: string[]; out: number[]; write: Write }) {
+export default function MemoView({ tripId, d, me, people, out, write, onLibrary }: { onLibrary?: () => void; tripId: string; d: ListData | null; me: number | null; people: string[]; out: number[]; write: Write }) {
   const save = useMemoSave(write)
   const [secOpen, setSecOpen] = useState<Record<string, boolean>>(() => cache.get('v2_secopen') || {})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -62,6 +63,7 @@ export default function MemoView({ tripId, d, me, people, out, write }: { tripId
       </details>
     })}
     {!memos.filter(m => !isTripDoc(m)).length && <div className="card empty">아래 [내 메모] [공용 메모] [정보]로 써요.</div>}
+    {onLibrary && <button type="button" className="addlink" onClick={onLibrary}>+ 지난 여행에서 정보 가져오기</button>}
     <div className="addbar three">
       {me !== null && <button className="btn" onClick={() => setEd({ kind: 'memo', memo: null, owner: me })}>+ 내 메모</button>}
       <button className="btn" onClick={() => setEd({ kind: 'memo', memo: null, owner: null })}>+ 공용 메모</button>

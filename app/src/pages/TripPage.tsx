@@ -6,6 +6,7 @@ import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
 import { JoinAsk, JoinBar } from '../components/Joins'
 import { LibrarySheet } from '../components/Library'
+import type { LibCol } from '../library'
 import { AsOf, Note, SpotLinks } from '../components/Spot'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { DEMO_TIPS, isDemo } from '../demo'
@@ -50,7 +51,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
   const [placeArea, setPlaceArea] = useState('전체')
-  const [lib, setLib] = useState<'food' | 'places' | null>(null)   // [지난 여행에서 가져오기]
+  const [lib, setLib] = useState<LibCol | null>(null)   // [지난 여행에서 가져오기]
   const closeLib = useCallback(() => setLib(null), [])
   const [areaEdit, setAreaEdit] = useState<'food' | 'places' | null>(null)
   const closeAreas = useCallback(() => setAreaEdit(null), [])
@@ -108,7 +109,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
-        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} />} />
+        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
@@ -123,7 +124,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {menu === 'settings' && <SettingsSheet trip={t} user={user} onEdit={() => { closeMenu(); editTrip() }} onLogout={onLogout} onClose={closeMenu} />}
       {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onDeleted={() => { nav('/', { replace: true }); toast('여행을 지웠어요. 관리에서 되살릴 수 있어요') }} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
-      {lib && <LibrarySheet col={lib} trip={t} list={lib === 'food' ? c.food : c.places} write={write} onClose={closeLib} />}
+      {lib && <LibrarySheet col={lib} trip={t} list={lib === 'food' ? c.food : lib === 'places' ? c.places : L.d?.memos || []} write={lib === 'memos' ? L.write : write} onClose={closeLib} />}
       {areaEdit && <AreasEditor col={areaEdit} areas={areaEdit === 'food' ? foodAreas : placeAreas} food={c.food} places={c.places} onClose={closeAreas} onSave={(ops, renamed) => {
         setAreaEdit(null); (areaEdit === 'food' ? setArea : setPlaceArea)(a => renamed[a] || a); save(ops, '지역을 고쳤어요')
       }} />}

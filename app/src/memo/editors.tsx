@@ -9,7 +9,8 @@ import { Img, pickImages } from '../images'
 import type { Op } from '../outbox'
 import type { Block, Hotel, Leg, Link, Memo, MemoItem } from '../useList'
 import { newId } from '../useTrip'
-import { CheckBox, infoDocOf, ownerOf } from './cards'
+import { CheckBox, ownerOf } from './cards'
+import { infoDocOf } from './doc'
 import { FormatHelp } from './format'
 
 type Save = (ops: Op[], msg?: string) => Promise<void> | void
