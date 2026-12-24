@@ -76,9 +76,9 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
     <div className="page has-tabs has-bar">
       <header className="top">
         <div>
-          <Link to="/" className="back">← 내 여행</Link>
+          <Link to="/" className="back">← 내 여행</Link>{user.admin && <button type="button" className="btn sm tripedit" onClick={editTrip}>여행 수정</button>}
           <h1>{t.title}</h1>
-          <div className="muted small">{user.admin && <button type="button" className="btn sm tripedit" onClick={editTrip}>여행 수정</button>}{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
+          <div className="muted small">{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
         </div>
         <div className="muted small right">
           <button type="button" className="btn sm tripbtn" onClick={() => setTripInfo(true)}>✈ 항공·숙소</button>

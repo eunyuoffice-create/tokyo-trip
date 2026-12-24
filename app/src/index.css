@@ -29,7 +29,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .me { color: var(--accent); font-weight: 700; }
 .error { color: var(--accent); margin-top: 12px; }
 .sec-h { margin: 22px 0 10px; font-size: 12.5px; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
-.dday { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--accent); margin-left: 6px; }
+.dday { white-space: nowrap; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--accent); margin-left: 6px; }
 .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: middle; }
 .sync { background: #FFF6E5; color: #8A5A00; border: 1px solid #F3E2BD; border-radius: 10px; padding: 7px 12px; font-size: 13px; margin-bottom: 12px; }
 .sync.bad { background: var(--accent-soft); color: var(--accent); border-color: #F2C9C3; }
@@ -189,7 +189,7 @@ h1, h2, h3, h4, p { margin: 0; }
 /* ---------- 메모 (3단계) ---------- */
 .hint { font-size: 12.5px; color: var(--muted); }
 .hint.right { text-align: right; margin-top: 6px; }
-.tripedit { height: 26px; padding: 0 9px; margin-right: 8px; font-size: 12px; }
+.tripedit { height: 26px; padding: 0 9px; margin-left: 10px; font-size: 12px; }
 .tripbtn { margin-bottom: 6px; background: var(--accent); color: #fff; border-color: var(--accent); }
 .msec { margin: 14px 0; }
 .msec > summary { list-style: none; display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; padding: 4px 2px 8px; }
