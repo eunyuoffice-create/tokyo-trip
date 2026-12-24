@@ -344,3 +344,6 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-bottom: -3px;
 .xsplit { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .toast { width: max-content; display: flex; align-items: center; gap: 12px; }
 .toast button { flex: none; border: 0; background: none; color: #FFB4AC; font-weight: 700; padding: 4px; }
+.chip.add { background: none; border-color: var(--line); color: var(--accent); }
+.area-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 8px; align-items: center; justify-items: center; }
+.area-row input { width: 100%; }

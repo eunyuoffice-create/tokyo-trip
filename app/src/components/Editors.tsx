@@ -66,6 +66,37 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
   </Sheet>
 }
 
+/* ---------- 맛집 지역 (탭) ---------- */
+export function AreasEditor({ areas, food, onSave, onClose }: { areas: string[]; food: Food[]; onSave: (ops: Op[], renamed: Record<string, string>) => void; onClose: () => void }) {
+  const toast = useToast()
+  const [rows, setRows] = useState(() => areas.map(a => ({ key: a, from: a, name: a })))
+  const [add, setAdd] = useState('')
+  const inArea = (a: string) => food.filter(f => (f.a || '기타') === a)
+  const push = () => { const name = add.trim(); if (!name) return rows; const next = [...rows, { key: newId(), from: '', name }]; setRows(next); setAdd(''); return next }
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const all = push().map(r => ({ ...r, name: r.name.trim() }))   // 입력칸에 쓰다 만 지역도 같이 저장
+    if (all.some(r => !r.name)) { toast('지역 이름을 넣어주세요'); return }
+    if (all.some(r => r.name === '전체')) { toast("'전체'는 지역 이름으로 쓸 수 없어요"); return }
+    const changed = all.filter(r => r.from && r.from !== r.name)
+    onSave([{ op: 'set', col: 'meta', id: 'areas', data: { list: [...new Set(all.map(r => r.name))] } },
+      ...changed.flatMap(r => inArea(r.from).map(f => ({ op: 'update' as const, col: 'food', id: f.id, data: { a: r.name } })))], Object.fromEntries(changed.map(r => [r.from, r.name])))
+  }
+  return <Sheet title="맛집 지역" onClose={onClose} footer={<div className="actions"><button type="submit" form="ed-form" className="btn primary grow">저장</button></div>}>
+    <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
+      <div className="rows">
+        {rows.map((r, i) => { const n = r.from ? inArea(r.from).length : 0; return <div key={r.key} className="area-row">
+          <input type="text" aria-label="지역 이름" maxLength={20} value={r.name} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
+          {n ? <span className="hint">{n}곳</span> : <button type="button" className="x" aria-label={`${r.name} 지역 삭제`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>}
+        </div> })}
+        <div className="area-row"><input type="text" aria-label="새 지역" placeholder="새 지역 (예: 신주쿠)" maxLength={20} value={add} onChange={e => setAdd(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) push() } }} />
+          <button type="button" className="btn sm" onClick={push}>추가</button></div>
+      </div>
+      <p className="hint">이름을 바꾸면 그 지역 맛집도 모두 따라가요. 다른 지역과 같은 이름으로 바꾸면 하나로 합쳐져요. 맛집이 있는 지역은 지울 수 없어요.</p>
+    </form>
+  </Sheet>
+}
+
 /* ---------- 맛집 ---------- */
 export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose }: {
   item: Food | null; areas: string[]; food: Food[]; defaultArea: string; onSave: Save; onClose: () => void

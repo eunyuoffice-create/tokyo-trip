@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
-import { FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
+import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
 import { SortableItem, SortableList } from '../components/Sortable'
@@ -38,6 +38,8 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
   useEffect(() => { if (gone) clearList() }, [gone, clearList])
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
+  const [areaEdit, setAreaEdit] = useState(false)
+  const closeAreas = useCallback(() => setAreaEdit(false), [])
 
   const save = useCallback(async (ops: Op[], msg: string) => {
     setEdit(null)
@@ -66,7 +68,7 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
   )
   const t = c.trip
   const sub = loc.pathname.split('/')[3] || ''
-  const foodAreas = uniq(c.food.map(f => f.a || '기타'))
+  const foodAreas = uniq([...(c.areas || []), ...c.food.map(f => f.a || '기타')])
   const groups = uniq(c.places.map(p => p.g || '그 외'))
   const tab = (to: string, label: string) => <NavLink to={to} end className={({ isActive }) => 'tab' + (isActive ? ' on' : '')}>{label}</NavLink>
   const addBar = sub === '' ? ['plan', '일정 추가'] : sub === 'food' ? ['food', '맛집 추가'] : sub === 'places' ? ['places', '장소 추가'] : null
@@ -87,7 +89,7 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
       <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
-        <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
+        <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit(true)} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
@@ -100,6 +102,7 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
 
       {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
+      {areaEdit && <AreasEditor areas={foodAreas} food={c.food} onClose={closeAreas} onSave={(ops, renamed) => { setAreaEdit(false); if (renamed[area]) setArea(renamed[area]); save(ops, '지역을 고쳤어요') }} />}
       {edit?.col === 'plan' && <PlanEditor tripId={tripId} item={editItem(c.plan)} days={days} defaultDay={curDay || today} plan={c.plan} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'food' && <FoodEditor item={editItem(c.food)} areas={foodAreas.length ? foodAreas : uniq([t.city, '기타'])} food={c.food}
         defaultArea={area !== '전체' ? area : foodAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
@@ -178,16 +181,17 @@ function RouteRow({ r }: { r: R }) {
 }
 
 /* ---------- 맛집 ---------- */
-function FoodView({ food, areas, area, setArea, onEdit, onReorder }: {
-  food: Food[]; areas: string[]; area: string; setArea: (a: string) => void; onEdit: (id: string) => void; onReorder: (items: Food[]) => void
+function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
+  food: Food[]; areas: string[]; area: string; setArea: (a: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Food[]) => void
 }) {
   const cur = area === '전체' || areas.includes(area) ? area : '전체'
   const list = cur === '전체' ? food : food.filter(f => (f.a || '기타') === cur)
-  if (!food.length) return <div className="card empty">아직 맛집이 없어요. 아래 [맛집 추가]로 시작해요.</div>
   return <>
     <div className="chips scroll">
       {['전체', ...areas].map(a => <button key={a} className="chip" aria-pressed={cur === a} onClick={() => setArea(a)}>{a}</button>)}
+      <button type="button" className="chip add" onClick={onAreas}>+ 지역 편집</button>
     </div>
+    {!list.length && <div className="card empty">{food.length ? `${cur}에는 아직 맛집이 없어요.` : '아직 맛집이 없어요.'} 아래 [맛집 추가]로 넣어요.</div>}
     <SortableList ids={list.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => list.find(x => x.id === id)!))}>
       <div className="grid">{list.map(f => (
         <SortableItem key={f.id} id={f.id}>

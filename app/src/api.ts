@@ -15,7 +15,7 @@ export type PlanItem = {
 export type Food = { id: string; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; link?: string; links?: Link[]; order?: number }
 export type Place = { id: string; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
 export type ColName = 'plan' | 'food' | 'places'
-export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; at: number }
+export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; areas?: string[]; at: number }   // areas = 맛집 지역 순서·빈 지역 (meta/areas)
 
 export class ApiError extends Error { code: string; offline: boolean
   data?: Record<string, unknown>
@@ -67,10 +67,10 @@ const toList = <T,>(o: Record<string, Omit<T, 'id'>> | undefined) =>
 export const contentKey = (tripId: string) => 'v2_content_' + tripId
 export async function fetchContent(tripId: string): Promise<Content> {
   const prev = store.get<Content>(contentKey(tripId))
-  type Raw = { unchanged?: boolean; v: string; me: number | null; trip: Trip; plan: Record<string, Omit<PlanItem, 'id'>>; food: Record<string, Omit<Food, 'id'>>; places: Record<string, Omit<Place, 'id'>> }
+  type Raw = { unchanged?: boolean; v: string; me: number | null; trip: Trip; plan: Record<string, Omit<PlanItem, 'id'>>; food: Record<string, Omit<Food, 'id'>>; places: Record<string, Omit<Place, 'id'>>; meta?: { areas?: { list?: string[] } } }
   const j = await api<Raw>('content', { tripId, v: prev?.v })
   if (j.unchanged && prev) { const next = { ...prev, at: Date.now() }; store.set(contentKey(tripId), next); return next }
-  const next: Content = { v: j.v, me: j.me, trip: j.trip, plan: toList<PlanItem>(j.plan), food: toList<Food>(j.food), places: toList<Place>(j.places), at: Date.now() }
+  const next: Content = { v: j.v, me: j.me, trip: j.trip, plan: toList<PlanItem>(j.plan), food: toList<Food>(j.food), places: toList<Place>(j.places), areas: j.meta?.areas?.list || [], at: Date.now() }
   store.set(contentKey(tripId), next)
   return next
 }
