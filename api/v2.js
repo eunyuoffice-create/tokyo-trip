@@ -4,7 +4,8 @@
 // 저장 구조 (ledger_docs.col / id)
 //   sys/auth            { secret }                      토큰 서명 키 (도쿄 이전 시 settings/trip.secret 을 그대로 써서 기존 비밀번호 유지)
 //   users/<userId>      { name, pinHash, admin }        관리자가 등록. 관리자는 여행 멤버가 아니어도 모든 여행을 보고 고침
-//   trips/<tripId>      { title, city, country, start, end, members:[userId], currency, rateManual, cover }
+//   trips/<tripId>      { title, city, country, start, end, members:[userId], out:[userId], currency, rateManual, cover }
+//                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
 //   images/<id>         사진 (모든 여행 공용, id 는 무작위)
 //
@@ -25,7 +26,7 @@
 //   receipt   (token) {tripId, image}       → { receipt, usage }   영수증 읽기.  usage (token) {tripId} → { usage }
 //   admin.createUser  (관리자) {name, pin, admin?}
 //   admin.setPin      (관리자) {userId, pin}
-//   admin.saveTrip    (관리자) {trip:{id?, title, city, country, start, end, members, currency}}
+//   admin.saveTrip    (관리자) {trip:{id?, title, city, country, start, end, members, currency}}   members = 지금 같이 가는 사람. 빠진 사람은 out 으로
 //   admin.deleteTrip  (관리자) {tripId}   → 여행 문서만 지움 (내용은 남김, 실수 복구용)
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { store, dbEnvNames, hasDbUrl, dbHost } from './_lib/store.js';
@@ -68,10 +69,12 @@ const ownerOf = d => (d && d.owner !== null && d.owner !== undefined && d.owner 
 const pubUser = (id, u) => ({ id, name: u.name, admin: !!u.admin });
 const pinOk = pin => /^\d{4,8}$/.test(String(pin || ''));
 const rateOf = t => ({ value: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, manual: +t.rateManual > 0, date: (t.rateAuto && t.rateAuto.date) || '' });
+/** 지금 이 여행에 있는 사람인가 (뺀 사람은 아님) */
+const isIn = (t, uid) => (t.members || []).includes(uid) && !(t.out || []).includes(uid);
 function pubTrip(id, t, users) {
   return { id, title: t.title || '', city: t.city || '', country: t.country || '', start: t.start || '', end: t.end || '',
     currency: t.currency || 'KRW', rate: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, cover: t.cover || '',
-    members: (t.members || []).map(uid => ({ id: uid, name: (users[uid] && users[uid].name) || '(삭제됨)' })) };
+    members: (t.members || []).map(uid => ({ id: uid, name: (users[uid] && users[uid].name) || '(삭제됨)', ...((t.out || []).includes(uid) ? { out: true } : {}) })) };
 }
 /* 환율 자동: 현지 통화 1 = 몇 원. 6시간마다, 'list' 때 받아 trips/<id>.rateAuto 에 저장. 실패해도 기존 값 유지 */
 async function refreshRate(db, id, trip) {
@@ -125,7 +128,7 @@ export default async function handler(req, res) {
       const id = String(body.tripId || ''), t = KEY_RE.test(id) && await db.get('trips', id);
       if (!t) return fail(res, 404, 'no_trip');
       const p = pubTrip(id, t, await usersMap(db));
-      return ok(res, { trip: { title: p.title, start: p.start, end: p.end }, users: p.members });
+      return ok(res, { trip: { title: p.title, start: p.start, end: p.end }, users: p.members.filter(m => !m.out) });
     }
 
     if (['users', 'migrateLegacy', 'bootstrap'].includes(action) && !gateOk(req)) return fail(res, 401, 'gate');
@@ -193,8 +196,8 @@ export default async function handler(req, res) {
 
     if (action === 'me') {
       const users = await usersMap(db);
-      const trips = (await db.all('trips')).filter(r => isAdmin || (r.data.members || []).includes(userId))
-        .map(r => ({ ...pubTrip(r.id, r.data, users), joined: (r.data.members || []).includes(userId) }))
+      const trips = (await db.all('trips')).filter(r => isAdmin || isIn(r.data, userId))
+        .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId) }))
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
       return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined });
     }
@@ -222,13 +225,14 @@ export default async function handler(req, res) {
         const title = String(t.title || '').trim().slice(0, 40);
         if (!title) return fail(res, 400, '여행 이름이 필요해요');
         const users = await usersMap(db);
-        const members = (Array.isArray(t.members) ? t.members : []).map(String).filter(m => users[m]);
+        const want = [...new Set((Array.isArray(t.members) ? t.members : []).map(String))].filter(m => users[m]);
         const prev = await db.get('trips', id);
-        // 멤버 순서 = 지출·메모의 번호. 이미 있는 멤버를 빼거나 순서를 바꾸면 기존 지출의 사람이 뒤바뀌므로 막는다 (뒤에 추가만)
-        if (prev && (prev.members || []).some((m, i) => members[i] !== m)) return fail(res, 400, '기존 멤버는 빼거나 순서를 바꿀 수 없어요 (뒤에 추가만 가능)');
+        // 멤버 순서 = 지출·메모의 번호. 있던 사람의 자리는 절대 안 바꾸고 새 사람만 뒤에. 빠진 사람은 out 에 넣어 접속만 막음 (다시 넣으면 원래 번호로)
+        const had = (prev && prev.members) || [], members = [...had, ...want.filter(m => !had.includes(m))], out = had.filter(m => !want.includes(m));
+        if (t.start && t.end && t.end < t.start) return fail(res, 400, '끝나는 날이 시작하는 날보다 빨라요');
         const next = { ...(prev || { created: Date.now() }), title, city: String(t.city || '').slice(0, 30), country: String(t.country || '').slice(0, 30),
           start: /^\d{4}-\d{2}-\d{2}$/.test(t.start || '') ? t.start : '', end: /^\d{4}-\d{2}-\d{2}$/.test(t.end || '') ? t.end : '',
-          currency: /^[A-Z]{3}$/.test(t.currency || '') ? t.currency : 'KRW', rateManual: +t.rateManual > 0 ? +t.rateManual : (prev && prev.rateManual) || 0, members };
+          currency: /^[A-Z]{3}$/.test(t.currency || '') ? t.currency : 'KRW', rateManual: +t.rateManual > 0 ? +t.rateManual : (prev && prev.rateManual) || 0, members, out };
         if (prev && (prev.currency || 'KRW') !== next.currency) { next.rateAuto = null; next.rateManual = 0; }   // 통화가 바뀌면 옛 환율은 버림
         await db.put('trips', id, next);
         return ok(res, { trip: pubTrip(id, next, users) });
@@ -245,7 +249,7 @@ export default async function handler(req, res) {
     const tripId = String(body.tripId || '');
     const trip = KEY_RE.test(tripId) && await db.get('trips', tripId);
     if (!trip) return fail(res, 404, 'no_trip');
-    const idx = (trip.members || []).indexOf(userId);
+    const idx = isIn(trip, userId) ? trip.members.indexOf(userId) : -1;
     if (idx < 0 && !isAdmin) return fail(res, 403, 'forbidden');
     const me = idx < 0 ? null : idx;
     const visible = (col, d) => !PRIVATE_COLS.has(col) || ownerOf(d) === null || (me !== null && ownerOf(d) === me);

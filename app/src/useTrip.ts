@@ -29,7 +29,10 @@ export function useTrip(tripId: string) {
 
   const load = useCallback(async () => {
     try { const x = await fetchContent(tripId); if (alive.current) { setC(applyOps(x, pendingOps(tripId))); setErr(null) } }
-    catch (e) { if (alive.current) setErr(e as ApiError) }
+    catch (e) {
+      if ((e as ApiError).code === 'forbidden') { cache.del(contentKey(tripId)); cache.del('v2_list_' + tripId); if (alive.current) setC(null) }   // 여행에서 빠진 사람: 저장해 둔 내용도 지움
+      if (alive.current) setErr(e as ApiError)
+    }
   }, [tripId])
 
   useEffect(() => {

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import type { ColName, Food, Place, PlanItem, Route as R, User } from '../api'
+import { api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
 import { FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
+import { TripSheet } from '../components/TripForm'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
 import { pendingCount, type Op } from '../outbox'
@@ -24,12 +25,17 @@ const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none
 
 export default function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { tripId = '' } = useParams()
-  const { c, err, write } = useTrip(tripId)
+  const { c, err, load, write } = useTrip(tripId)
   const L = useList(tripId)
   const [tripInfo, setTripInfo] = useState(false)
   const toast = useToast()
   const loc = useLocation()
   const [edit, setEdit] = useState<EditTarget>(null)
+  const [te, setTe] = useState<{ trip: Trip; users: User[] } | null>(null)   // 관리자 [여행 수정]: 누를 때 서버의 최신 정보를 받아 엶 (저장된 옛 내용으로 고치면 사람이 빠질 수 있음)
+  const closeTripEdit = useCallback(() => setTe(null), [])
+  const editTrip = () => { api<{ trips: Trip[]; users?: User[] }>('me').then(j => { const trip = j.trips.find(x => x.id === tripId); if (trip) setTe({ trip, users: j.users || [] }) }).catch(e => toast(e.offline ? '인터넷 연결이 필요해요' : e.message)) }
+  const gone = err?.code === 'forbidden', clearList = L.clear
+  useEffect(() => { if (gone) clearList() }, [gone, clearList])
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
 
@@ -72,18 +78,18 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
         <div>
           <Link to="/" className="back">← 내 여행</Link>
           <h1>{t.title}</h1>
-          <div className="muted small">{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
+          <div className="muted small">{user.admin && <button type="button" className="btn sm tripedit" onClick={editTrip}>여행 수정</button>}{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
         </div>
         <div className="muted small right">
           <button type="button" className="btn sm tripbtn" onClick={() => setTripInfo(true)}>✈ 항공·숙소</button>
-          <div>{t.members.map((m, i) => <span key={m.id} className={i === c.me ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}</div>{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
+          <div>{t.members.filter(m => !m.out).map((m, i) => <span key={m.id} className={m.id === t.members[c.me ?? -1]?.id ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}</div>{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
       </header>
       <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
-        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} write={L.write} />} />
+        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
@@ -92,6 +98,7 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
         {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
       </nav>
 
+      {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {edit?.col === 'plan' && <PlanEditor tripId={tripId} item={editItem(c.plan)} days={days} defaultDay={curDay || today} plan={c.plan} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'food' && <FoodEditor item={editItem(c.food)} areas={foodAreas.length ? foodAreas : uniq([t.city, '기타'])} food={c.food}

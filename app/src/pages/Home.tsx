@@ -69,7 +69,7 @@ function Section({ title, trips, today }: { title: string; trips: Trip[]; today:
               <span>{dateRange(t.start, t.end)}</span>
               {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}
             </div>
-            <div className="trip-members">{t.members.map(m => m.name).join(', ')}{t.joined === false && <span className="tag">멤버 아님</span>}</div>
+            <div className="trip-members">{t.members.filter(m => !m.out).map(m => m.name).join(', ')}{t.joined === false && <span className="tag">멤버 아님</span>}</div>
           </Link>
         ))}
       </div>

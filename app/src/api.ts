@@ -1,6 +1,6 @@
 // 서버 호출 + 로그인 토큰 + 오프라인 캐시(localStorage)
 export type User = { id: string; name: string; admin: boolean }
-export type Member = { id: string; name: string }
+export type Member = { id: string; name: string; out?: boolean }   // out = 여행에서 뺀 사람 (번호 유지용으로 남아 있음)
 export type Trip = {
   id: string; title: string; city: string; country: string; start: string; end: string
   currency: string; rate: number | null; cover: string; members: Member[]; joined?: boolean

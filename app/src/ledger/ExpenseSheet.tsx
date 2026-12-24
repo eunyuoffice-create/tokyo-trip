@@ -11,13 +11,13 @@ import { attached, autoCalc, eps, fmt, isShared, parseNum, rcMismatch, round, sy
 import { readReceipt, receiptError } from './receipt'
 
 export const CATS = ['식비', '교통', '덕질', '쇼핑', '입장', '숙소', '기타']
-export type Ctx = { tripId: string; me: number | null; people: string[]; curs: string[]; days: string[]; today: string; dayLabel: (d: string) => string }
+export type Ctx = { tripId: string; me: number | null; people: string[]; out: number[]; curs: string[]; days: string[]; today: string; dayLabel: (d: string) => string }
 export type Draft = Partial<Expense> & { priv: boolean; fresh?: string }   // fresh = 이번에 올린 영수증 사진 id
 
 export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
   ctx: Ctx; item: Expense | null; draft?: Draft; onSave: (ops: Op[], msg: string) => void; onClose: () => void
 }) {
-  const { people, me, curs, tripId } = ctx, n = people.length, all = people.map((_, i) => i)
+  const { people, me, curs, tripId } = ctx, all = people.map((_, i) => i), active = all.filter(i => !ctx.out.includes(i))
   const toast = useToast()
   const src: Partial<Expense> = item || draft || {}
   const [view, setView] = useState(!!item)
@@ -29,8 +29,8 @@ export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
     const rcTotal = +(src.rcTotal || 0)
     return {
       priv: me !== null && (item ? !isShared(item) : !!draft?.priv), title: src.title || '', memo: src.memo || '', amount: src.amount ? String(src.amount) : '',
-      cur: src.cur || curs[0], day: src.day || ctx.today, cat: src.cat || '식비', payer: src.payer ?? me ?? 0,
-      parts: src.parts?.length && !(item && !isShared(item)) ? src.parts.slice() : all,
+      cur: src.cur || curs[0], day: src.day || ctx.today, cat: src.cat || '식비', payer: src.payer ?? me ?? active[0] ?? 0,
+      parts: src.parts?.length && !(item && !isShared(item)) ? src.parts.slice() : active,
       split: !!src.custom, custom: Object.fromEntries(Object.entries(src.custom || {}).map(([k, v]) => [k, String(v)])) as Record<string, string>,
       links: (src.links || []) as Link[], settled: !!src.settled, receipt: src.receipt || '', items, rcTotal,
       // 예전 지출엔 autoSum 이 없음: 금액이 품목 합계와 같으면 자동 합산으로 봄
@@ -77,6 +77,8 @@ export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
     finally { if (!closed.current) setBusy('') }
   }
 
+  // 고를 수 있는 사람: 지금 가는 사람 + 이 지출에 이미 들어 있는 사람(나중에 뺀 사람)
+  const canPay = all.filter(i => active.includes(i) || i === src.payer), canPart = all.filter(i => active.includes(i) || src.parts?.includes(i))
   const amt = parseNum(d.amount)
   function submit(e: React.FormEvent) {
     e.preventDefault(); if (view || busy) return
@@ -117,7 +119,7 @@ export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
       <dl className="kv">
         {d.priv ? <><dt>구분</dt><dd>개인 지출 · 나만 봄</dd></> : <>
           <dt>낸 사람</dt><dd>{who(d.payer)}</dd>
-          <dt>나눔</dt><dd>{d.split ? d.parts.map(i => `${people[i]} ${fmt(parseNum(d.custom[i]), d.cur)}`).join(' · ') : `${d.parts.length === n ? `${n}명 똑같이` : d.parts.map(i => people[i]).join('·') + ' 몫'} · 1인 ${fmt(each, d.cur)}`}</dd>
+          <dt>나눔</dt><dd>{d.split ? d.parts.map(i => `${people[i]} ${fmt(parseNum(d.custom[i]), d.cur)}`).join(' · ') : `${d.parts.length > 1 && d.parts.length >= active.length ? `${d.parts.length}명 똑같이` : d.parts.map(i => people[i]).join('·') + ' 몫'} · 1인 ${fmt(each, d.cur)}`}</dd>
           {d.settled && <><dt>정산</dt><dd>이 건은 정산 완료</dd></>}
         </>}
         <dt>날짜</dt><dd>{ctx.dayLabel(d.day)}</dd><dt>카테고리</dt><dd>{d.cat}</dd>
@@ -187,9 +189,9 @@ export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
       <Field label="카테고리"><Chips options={CATS} value={d.cat} onChange={v => { touched.current.add('cat'); if (v) up({ cat: v }) }} /></Field>
       {me !== null && <Field label="구분"><div className="seg"><button type="button" aria-pressed={d.priv} onClick={() => up({ priv: true })}>개인 · 나만 봄</button><button type="button" aria-pressed={!d.priv} onClick={() => up({ priv: false })}>공용 · 같이 나눔</button></div></Field>}
       {!d.priv && <>
-        <Field label="누가 냈어요?"><Chips options={all.map(String)} value={String(d.payer)} onChange={v => v && up({ payer: +v })} labels={Object.fromEntries(all.map(i => [i, who(i)]))} /></Field>
+        <Field label="누가 냈어요?"><Chips options={canPay.map(String)} value={String(d.payer)} onChange={v => v && up({ payer: +v })} labels={Object.fromEntries(all.map(i => [i, who(i)]))} /></Field>
         <Field label="누구 몫으로 나눌까">
-          <div className="chips wrap tight">{all.map(i => <button type="button" key={i} className="chip sm" aria-pressed={d.parts.includes(i)} onClick={() => up({ parts: d.parts.includes(i) ? d.parts.filter(x => x !== i) : [...d.parts, i].sort((a, b) => a - b) })}>{people[i]}</button>)}</div>
+          <div className="chips wrap tight">{canPart.map(i => <button type="button" key={i} className="chip sm" aria-pressed={d.parts.includes(i)} onClick={() => up({ parts: d.parts.includes(i) ? d.parts.filter(x => x !== i) : [...d.parts, i].sort((a, b) => a - b) })}>{people[i]}</button>)}</div>
           {!d.split && <div className="hint">{!d.parts.length ? '나눌 사람을 골라주세요' : d.parts.length > 1 ? `${d.parts.length}명이 1인 ${fmt(each, d.cur)}씩` : d.parts[0] === d.payer ? `${people[d.payer]} 혼자 몫 — 나눔 없음` : `${people[d.parts[0]]} 몫 전액 → ${people[d.payer]}에게 ${fmt(amt, d.cur)}`}</div>}
         </Field>
         <Toggle label="금액 직접 나누기" value={d.split} onChange={v => up({ split: v })} />

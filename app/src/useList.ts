@@ -74,5 +74,6 @@ export function useList(tripId: string) {
     try { return await send(tripId, ops) }
     catch (e) { await load(); throw e }
   }, [tripId, load])
-  return { d, err, load, write }
+  const clear = useCallback(() => setD(null), [])
+  return { d, err, load, write, clear }
 }

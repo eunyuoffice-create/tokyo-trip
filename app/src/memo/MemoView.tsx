@@ -19,7 +19,7 @@ export function useMemoSave(write: Write) {
   }
 }
 
-export default function MemoView({ tripId, d, me, people, write }: { tripId: string; d: ListData | null; me: number | null; people: string[]; write: Write }) {
+export default function MemoView({ tripId, d, me, people, out, write }: { tripId: string; d: ListData | null; me: number | null; people: string[]; out: number[]; write: Write }) {
   const save = useMemoSave(write)
   const [secOpen, setSecOpen] = useState<Record<string, boolean>>(() => cache.get('v2_secopen') || {})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -67,7 +67,7 @@ export default function MemoView({ tripId, d, me, people, write }: { tripId: str
       <button className="btn" onClick={() => setEd({ kind: 'memo', memo: null, owner: null })}>+ 공용 메모</button>
       <button className="btn" onClick={() => setEd({ kind: 'info', memo: null, type: 'doc' })}>+ 정보</button>
     </div>
-    {ed?.kind === 'memo' && <MemoEditor tripId={tripId} memo={ed.memo && memos.find(m => m.id === ed.memo!.id) || ed.memo} initial={{ type: 'list', owner: ed.owner }} me={me} people={people} onSave={save} onClose={() => setEd(null)} />}
+    {ed?.kind === 'memo' && <MemoEditor tripId={tripId} memo={ed.memo && memos.find(m => m.id === ed.memo!.id) || ed.memo} initial={{ type: 'list', owner: ed.owner }} me={me} people={people} out={out} onSave={save} onClose={() => setEd(null)} />}
     {ed?.kind === 'info' && <InfoEditor tripId={tripId} memo={ed.memo} type={ed.type} onSave={save} onClose={() => setEd(null)} />}
   </>
 }

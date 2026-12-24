@@ -27,6 +27,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   if (!d) return <p className="muted">불러오는 중…</p>
 
   const me = d.me, people = trip.members.map(m => m.name), n = people.length
+  const out = trip.members.flatMap((m, i) => m.out ? [i] : []), active = people.map((_, i) => i).filter(i => !out.includes(i))   // 뺀 사람은 새 지출에선 빠지고 지난 기록에만 남음
   const scope: Scope = me === null ? 'shared' : pick   // 멤버가 아닌 관리자는 공용만 보임
   const name = (i: number) => people[i] || `멤버${i + 1}`
   const curs = [...new Set([trip.currency, 'KRW'])], usedCurs = [...new Set([...curs, ...d.expenses.map(e => e.cur), ...d.transfers.map(t => t.cur)])]
@@ -36,7 +37,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   // 날짜 탭: 여행 날짜 + 지출이 있는 날(출발 전 포함). 개인·공용을 바꿔도 탭이 안 움직이게 모든 지출 기준
   const dayTabs = [...new Set([...tripDays, ...d.expenses.map(e => e.day || 'pre')])].sort((a, b) => a === 'pre' ? -1 : b === 'pre' ? 1 : a.localeCompare(b))
   const day = dayTabs.includes(dayPick) ? dayPick : ''
-  const ctx: Ctx = { tripId: trip.id, me, people, curs, days, today: day || today, dayLabel }
+  const ctx: Ctx = { tripId: trip.id, me, people, out, curs, days, today: day || today, dayLabel }
   const rate = d.rate?.value ?? trip.rate
 
   const run = async (ops: Op[], msg: string, undo?: () => void) => {
@@ -59,7 +60,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
       if (!(r.amount > 0)) return form('합계를 못 읽었어요. 금액을 넣어주세요', base)
       if (rcMismatch(r.items, r.amount) !== null) return form('품목 합과 합계가 많이 달라요. 확인하고 저장해 주세요', base)
       const id = newId()
-      const data = { ...base, memo: '', links: [], ts: Date.now(), receipt: p.id, custom: null, ...(priv ? { owner: me, payer: me, parts: [me] } : { owner: null, payer: me ?? 0, parts: people.map((_, i) => i), settled: false, settledBy: null, settleId: null }) }
+      const data = { ...base, memo: '', links: [], ts: Date.now(), receipt: p.id, custom: null, ...(priv ? { owner: me, payer: me, parts: [me] } : { owner: null, payer: me ?? active[0] ?? 0, parts: active, settled: false, settledBy: null, settleId: null }) }
       await run([{ op: 'set', col: 'expenses', id, data }], `${base.title} ${fmt(r.amount, base.cur)} 등록했어요 (${priv ? '내 지출' : '공용'})`,
         () => { run([{ op: 'delete', col: 'expenses', id }], '되돌렸어요'); dropReceipt(trip.id, p.id) })
     } catch (e) { toast('사진을 못 올렸어요: ' + (e as Error).message) }
@@ -80,6 +81,8 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   const net = mine.length > 1 ? krw(c => mine.filter(f => f.cur === c).reduce((a, f) => a + (f.to === me ? f.amount : -f.amount), 0)) : null
   const foreign = trip.currency !== 'KRW'
   const rateText = rate ? `1 ${trip.currency} = ${+rate.toFixed(3)}원 (${d.rate?.manual ? '직접 입력' : (d.rate?.date ? d.rate.date + ' ' : '') + '자동'})` : '환율을 아직 못 받았어요'
+  const involved = (i: number, c?: string) => active.includes(i) || shared.some(e => (!c || e.cur === c) && (e.payer === i || sharesOf(e, n)[i] > 0))
+  const heads = people.filter((_, i) => involved(i)).length || 1
   const sharedSum = krw(c => total(shared, c)), priv = d.expenses.filter(e => !isShared(e))
   const myShare = (c: string) => me === null ? 0 : shared.filter(e => e.cur === c).reduce((a, e) => a + (sharesOf(e, n)[me] || 0), 0) + total(priv, c)
 
@@ -89,7 +92,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
     {!list.length && <div className="card empty">{day ? `${dayLabel(day)}에는 ${scope === 'mine' ? '내 ' : scope === 'shared' ? '공용 ' : ''}지출이 없어요.` : scope === 'mine' ? '내 지출이 아직 없어요. 아래 [내 지출]로 넣으면 나만 보여요.' : '공용 지출이 아직 없어요. 아래 [공용 지출]로 넣으면 같이 나눠 계산돼요.'}</div>}
     {groups.map(g => <section key={g.day}>
       <div className="xday"><h3>{dayLabel(g.day)}</h3><span>{pair(c => total(g.items, c))}</span></div>
-      <div className="card xlist">{g.items.map(e => <Row key={e.id} e={e} me={me} n={n} name={name} onOpen={() => setOpen({ k: 'exp', item: e })}
+      <div className="card xlist">{g.items.map(e => <Row key={e.id} e={e} me={me} n={n} active={active} name={name} onOpen={() => setOpen({ k: 'exp', item: e })}
         onSettle={() => run([{ op: 'update', col: 'expenses', id: e.id, data: { settled: !e.settled, settledBy: e.settled ? null : me, settleId: null } }], e.settled ? '다시 잔액에 넣었어요' : '이 건만 정산 완료했어요')} />)}</div>
     </section>)}
 
@@ -106,12 +109,12 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 
     {d.expenses.length > 0 && <details className="card xdet"><summary><b>공용 {pair(c => total(shared, c))}</b><i className="chev" /></summary>
       <dl className="kv">
-        <dt>공용 합계</dt><dd>{approx(sharedSum)}</dd><dt>1인 몫 ({n}명)</dt><dd>{approx(sharedSum === null ? null : sharedSum / (n || 1))}</dd>
+        <dt>공용 합계</dt><dd>{approx(sharedSum)}</dd><dt>1인 몫 ({heads}명)</dt><dd>{approx(sharedSum === null ? null : sharedSum / heads)}</dd>
         {me !== null && <><dt>내 개인 지출</dt><dd>{pair(c => total(priv, c))}</dd><dt>내가 쓴 전체</dt><dd>{approx(krw(myShare))}</dd></>}
       </dl>
       {usedCurs.filter(c => shared.some(e => e.cur === c)).map(c => { const b = balances(d.expenses, d.transfers, c, n), es = shared.filter(e => e.cur === c); return <div key={c}>
         <div className="sub-h">{c} · 사람별</div>
-        {people.map((p, i) => <div key={i} className="row xper"><div><b>{p}</b><div className="muted small">낸 돈 {fmt(es.filter(e => e.payer === i).reduce((a, e) => a + e.amount, 0), c)} · 몫 {fmt(es.reduce((a, e) => a + sharesOf(e, n)[i], 0), c)}</div></div><b className={b[i] > eps(c) ? 'ok' : b[i] < -eps(c) ? 'owe' : ''}>{b[i] > eps(c) && '+'}{fmt(b[i], c)}</b></div>)}
+        {people.map((p, i) => involved(i, c) && <div key={i} className="row xper"><div><b>{p}</b>{out.includes(i) && <span className="tag">뺀 사람</span>}<div className="muted small">낸 돈 {fmt(es.filter(e => e.payer === i).reduce((a, e) => a + e.amount, 0), c)} · 몫 {fmt(es.reduce((a, e) => a + sharesOf(e, n)[i], 0), c)}</div></div><b className={b[i] > eps(c) ? 'ok' : b[i] < -eps(c) ? 'owe' : ''}>{b[i] > eps(c) && '+'}{fmt(b[i], c)}</b></div>)}
       </div> })}
       {foreign && <div className="row"><span className="hint">{rateText}</span><button type="button" className="btn sm" onClick={() => setOpen({ k: 'rate' })}>환율 바꾸기</button></div>}
     </details>}
@@ -121,8 +124,8 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 
     <div className="addbar three">
       {me !== null && <button type="button" className="btn" onClick={() => setOpen({ k: 'exp', item: null, draft: { priv: true } })}>+ 내 지출</button>}
-      <button type="button" className="btn" disabled={!n} onClick={() => setOpen({ k: 'exp', item: null, draft: { priv: false } })}>+ 공용 지출</button>
-      <button type="button" className="btn primary" disabled={scanning || !n} onClick={scan}>{scanning ? '읽는 중…' : '영수증'}</button>
+      <button type="button" className="btn" disabled={!active.length} onClick={() => setOpen({ k: 'exp', item: null, draft: { priv: false } })}>+ 공용 지출</button>
+      <button type="button" className="btn primary" disabled={scanning || !active.length} onClick={scan}>{scanning ? '읽는 중…' : '영수증'}</button>
     </div>
 
     {open?.k === 'exp' && <ExpenseSheet key={open.item?.id || 'new'} ctx={ctx} item={open.item} draft={open.draft} onSave={run} onClose={close} />}
@@ -136,7 +139,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 const when = (ts?: number) => ts ? new Date(ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 const kind = (t: Transfer) => t.kind === 'settle' ? `공용 ${t.n || 0}건 정리` : t.kind === 'partial' ? '일부 정산' : '송금 기록'
 
-function Row({ e, me, n, name, onOpen, onSettle }: { e: Expense; me: number | null; n: number; name: (i: number) => string; onOpen: () => void; onSettle: () => void }) {
+function Row({ e, me, n, active, name, onOpen, onSettle }: { e: Expense; me: number | null; n: number; active: number[]; name: (i: number) => string; onOpen: () => void; onSettle: () => void }) {
   const sh = isShared(e), shares = sharesOf(e, n), parts = shares.flatMap((v, i) => v > 0 ? [i] : []), mine = me === null ? 0 : shares[me] || 0
   const note = !sh ? '' : e.settled ? '정산 완료' : e.payer === me && parts.length > 1 ? `받을 ${fmt(e.amount - mine, e.cur)}` : e.payer !== me && mine > 0 ? `내 몫 ${fmt(mine, e.cur)}` : ''
   const its = e.items?.filter(x => x.sel !== false).length
@@ -145,7 +148,7 @@ function Row({ e, me, n, name, onOpen, onSettle }: { e: Expense; me: number | nu
     <button type="button" className="xbody" onClick={onOpen}>
       {e.receipt && <Img id={e.receipt + '.t'} fallback={e.receipt} className="mphoto sm" />}
       <span className="xmid"><b>{!sh && '🔒 '}{e.title || '(내용 없음)'}</b>
-        <small>{sh && `${name(e.payer)} 냄 · `}{e.cat || '기타'}{sh && parts.length < n && ` · ${parts.map(name).join('·')} 몫`}{!!its && ` · 품목 ${its}`}</small>
+        <small>{sh && `${name(e.payer)} 냄 · `}{e.cat || '기타'}{sh && parts.join() !== active.join() && ` · ${parts.map(name).join('·')} 몫`}{!!its && ` · 품목 ${its}`}</small>
         {e.memo && <small className="xmemo1">{e.memo}</small>}</span>
       <span className="xr"><b>{fmt(e.amount, e.cur)}</b>{note && <small>{note}</small>}</span>
     </button>

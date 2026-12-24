@@ -1,0 +1,64 @@
+// 여행 정보·여행자 입력칸 (관리 화면의 새 여행·수정, 여행 화면의 [여행 수정]). 관리자만
+import { useState } from 'react'
+import { api, type Trip, type User } from '../api'
+import { Sheet } from './Sheet'
+
+export type Draft = { id?: string; title: string; country: string; city: string; start: string; end: string; currency: string; members: string[] }
+export type NewUser = { name: string; pin: string }
+const CURRENCIES = ['KRW', 'JPY', 'CNY', 'USD', 'EUR', 'TWD', 'THB', 'VND', 'HKD']
+export const draftOf = (t: Trip): Draft => ({ id: t.id, title: t.title, country: t.country, city: t.city, start: t.start, end: t.end, currency: t.currency, members: t.members.filter(m => !m.out).map(m => m.id) })
+export const createUser = ({ name, pin }: NewUser) => {
+  if (!name.trim() || !/^\d{4,8}$/.test(pin)) return Promise.reject(new Error('이름과 숫자 4~8자리 비밀번호를 넣어주세요'))
+  return api<{ user: User }>('admin.createUser', { name, pin }).then(j => j.user)
+}
+export const saveTrip = (draft: Draft) => draft.start && draft.end && draft.end < draft.start
+  ? Promise.reject(new Error('끝나는 날이 시작하는 날보다 빨라요')) : api<{ trip: Trip }>('admin.saveTrip', { trip: draft }).then(j => j.trip)
+
+export function TripFields({ draft, onChange, users, trip, onAddUser }: {
+  draft: Draft; onChange: (d: Draft) => void; users: User[]; trip?: Trip; onAddUser: (u: NewUser) => Promise<boolean>
+}) {
+  const [nu, setNu] = useState<NewUser>({ name: '', pin: '' })
+  const toggle = (id: string) => onChange({ ...draft, members: draft.members.includes(id) ? draft.members.filter(x => x !== id) : [...draft.members, id] })
+  const removed = (trip?.members || []).filter(m => !m.out && !draft.members.includes(m.id))
+  return <>
+      <label>여행 이름<input value={draft.title} onChange={e => onChange({ ...draft, title: e.target.value })} placeholder="예: 상하이 먹방" required maxLength={40} /></label>
+      <div className="row2">
+        <label>나라<input value={draft.country} onChange={e => onChange({ ...draft, country: e.target.value })} placeholder="중국" /></label>
+        <label>도시<input value={draft.city} onChange={e => onChange({ ...draft, city: e.target.value })} placeholder="상하이" /></label>
+      </div>
+      <div className="row2">
+        <label>시작<input type="date" value={draft.start} onChange={e => onChange({ ...draft, start: e.target.value })} /></label>
+        <label>끝<input type="date" min={draft.start || undefined} value={draft.end} onChange={e => onChange({ ...draft, end: e.target.value })} /></label>
+      </div>
+      <label>현지 통화<select value={draft.currency} onChange={e => onChange({ ...draft, currency: e.target.value })}>{CURRENCIES.map(c => <option key={c}>{c}</option>)}</select></label>
+      <div>
+        <div className="label">여행자 · {draft.members.length}명</div>
+        <div className="chips wrap">
+          {users.map(u => <button type="button" key={u.id} className="chip" aria-pressed={draft.members.includes(u.id)} onClick={() => toggle(u.id)}>{u.name}</button>)}
+        </div>
+        {removed.length > 0 && <p className="error small">{removed.map(m => m.name).join(', ')} 님은 저장하면 이 여행에 못 들어와요. 지금까지의 지출·메모는 남고, 다시 넣으면 그대로 이어져요.</p>}
+        <div className="label">목록에 없는 사람 바로 등록</div>
+        <div className="row2">
+          <input aria-label="새 여행자 이름" placeholder="이름" value={nu.name} onChange={e => setNu({ ...nu, name: e.target.value })} maxLength={12} />
+          <input aria-label="새 여행자 비밀번호" placeholder="비밀번호 숫자 4~8" inputMode="numeric" value={nu.pin} onChange={e => setNu({ ...nu, pin: e.target.value })} maxLength={8} />
+        </div>
+        <button type="button" className="btn sm" onClick={() => onAddUser(nu).then(ok => { if (ok) setNu({ name: '', pin: '' }) })}>+ 등록하고 여행자로 추가</button>
+      </div>
+  </>
+}
+
+/* 여행 화면에서 바로 고치기 */
+export function TripSheet({ trip, users, onClose, onSaved, onUser }: { trip: Trip; users: User[]; onClose: () => void; onSaved: () => void; onUser: (u: User) => void }) {
+  const [draft, setDraft] = useState(() => draftOf(trip)), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try { await saveTrip(draft); onSaved() } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return <Sheet title="여행 수정" onClose={onClose} footer={<div className="actions">{err && <p className="error small grow">{err}</p>}<button type="submit" form="trip-form" className="btn primary grow" disabled={busy}>저장</button></div>}>
+    <form id="trip-form" className="form" onSubmit={submit}>
+      <TripFields draft={draft} onChange={setDraft} users={users} trip={trip} onAddUser={async u => {
+        setErr(''); try { const x = await createUser(u); onUser(x); setDraft(d => ({ ...d, members: [...d.members, x.id] })); return true } catch (e) { setErr((e as Error).message); return false }
+      }} />
+    </form>
+  </Sheet>
+}

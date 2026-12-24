@@ -31,8 +31,8 @@ function SortRow({ id, children }: { id: string; children: (grip: ReactNode) => 
 
 /* ---------- 내 메모 · 공용 메모: 체크 리스트 / 글 ----------
    새 메모는 [저장]으로, 이미 있는 메모는 고칠 때마다 자동 저장(0.6초 뒤)하고 [닫기] */
-export function MemoEditor({ tripId, memo, initial, me, people, onSave, onClose }: {
-  tripId: string; memo: Memo | null; initial: { type: 'list' | 'text'; owner: number | null }; me: number | null; people: string[]; onSave: Save; onClose: () => void
+export function MemoEditor({ tripId, memo, initial, me, people, out, onSave, onClose }: {
+  tripId: string; memo: Memo | null; initial: { type: 'list' | 'text'; owner: number | null }; me: number | null; people: string[]; out: number[]; onSave: Save; onClose: () => void
 }) {
   const toast = useToast(); const isNew = !memo
   const [d, setD] = useState(() => ({
@@ -43,7 +43,7 @@ export function MemoEditor({ tripId, memo, initial, me, people, onSave, onClose 
   const [add, setAdd] = useState(''); const [addWho, setAddWho] = useState<number | null>(null)
   const shared = d.owner === null
   const up = (p: Partial<typeof d>) => setD(x => ({ ...x, ...p }))
-  const nextWho = (cur: number | null | undefined) => cur === null || cur === undefined ? 0 : cur + 1 >= people.length ? null : cur + 1
+  const nextWho = (cur: number | null | undefined) => { let i = (cur ?? -1) + 1; while (out.includes(i)) i++; return i < people.length ? i : null }   // 여행에서 뺀 사람은 건너뜀
   const data = (x = d) => ({ type: x.type, owner: x.owner, title: x.title.trim(), body: x.type === 'text' ? x.body : '', items: x.type === 'list' ? x.items : [], images: x.images })
 
   // 자동 저장 (기존 메모)
