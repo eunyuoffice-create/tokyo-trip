@@ -6,7 +6,7 @@ import { GearIcon, SyncLine } from '../ui'
 import { AccountSheet } from '../components/Account'
 import { dateRange, dday, todayLocal } from '../util'
 
-type Me = { trips: Trip[]; at: number }
+type Me = { asking?: { id: string; title: string }[]; trips: Trip[]; at: number }
 
 export default function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [me, setMe] = useState<Me | null>(() => cache.get<Me>('v2_me') || fromContentCache())
@@ -16,8 +16,8 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
   const closeAcct = useCallback(() => setAcct(false), [])
 
   const load = useCallback(() => {
-    api<{ trips: Trip[] }>('me')
-      .then(j => { const next = { trips: j.trips, at: Date.now() }; setMe(next); cache.set('v2_me', next); setErr(null) })
+    api<{ trips: Trip[]; asking?: Me['asking'] }>('me')
+      .then(j => { const next = { trips: j.trips, asking: j.asking, at: Date.now() }; setMe(next); cache.set('v2_me', next); setErr(null) })
       .catch((e: ApiError) => { if (e.code === 'auth') onLogout(); else setErr(e) })
   }, [onLogout])
   useEffect(load, [load])
@@ -40,7 +40,8 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
       {acct && <AccountSheet user={user} onSaved={() => { closeAcct(); load() }} onLogout={onLogout} onClose={closeAcct} />}
       {!me && !err && <p className="muted">불러오는 중…</p>}
       {allowed(user, 'create') && <Link className="btn primary new-trip" to="/admin?new=1">+ 새 여행 만들기</Link>}
-      {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{allowed(user, 'create') ? ' 위에서 첫 여행을 만들어 보세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
+      {me?.asking?.map(a => <Link key={a.id} to={`/t/${a.id}`} className="card row asking"><span><b>{a.title}</b><small className="muted">참가 신청을 보냈어요. 수락을 기다리는 중</small></span></Link>)}
+      {me && trips.length === 0 && !me.asking?.length && <div className="card empty">아직 여행이 없어요.{allowed(user, 'create') ? ' 위에서 첫 여행을 만들어 보세요.' : ' 친구에게 받은 초대 링크를 열어 참가 신청을 보내세요.'}</div>}
       {upcoming.length > 0 && <Section title="다가오는 여행" trips={upcoming} today={today} />}
       {past.length > 0 && <Section title="지난 여행" trips={past} today={today} />}
       <section>
@@ -80,6 +81,7 @@ function Section({ title, trips, today }: { title: string; trips: Trip[]; today:
               {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}
             </div>
             <div className="trip-members">{t.members.filter(m => !m.out).map(m => m.name).join(', ')}{t.joined === false && <span className="tag">멤버 아님</span>}</div>
+            {!!t.asks && <div className="asks">참가 신청 {t.asks}건</div>}
           </Link>
         ))}
       </div>

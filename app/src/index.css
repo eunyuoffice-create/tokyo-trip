@@ -372,3 +372,10 @@ input[type=date] { min-width: 0; max-width: 100%; }
   input[type=date]::-webkit-date-and-time-value { margin: 0; text-align: left; }
   input[type=date].nodate::before { content: '날짜 선택'; flex: none; white-space: nowrap; color: #A3A8B1; font-weight: 400; }
 }
+.join-bar { display: grid; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #F2C9C3; border-radius: 12px; background: var(--accent-soft); font-size: 14px; }
+.join-bar .row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.join-bar .acts { display: flex; flex: none; gap: 6px; }
+.asks { font-size: 13px; font-weight: 700; color: var(--accent); }
+.asking { margin-bottom: 10px; border-style: dashed; }
+.asking span { display: grid; }
+.narrow .seg { margin-bottom: 10px; }

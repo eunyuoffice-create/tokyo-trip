@@ -4,6 +4,7 @@ import { api, type ColName, type Food, type Place, type PlanItem, type Route as 
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
+import { JoinAsk, JoinBar } from '../components/Joins'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
@@ -66,7 +67,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   if (!c) return (
     <div className="page">
       <Link to="/" className="back">← 내 여행</Link>
-      {err ? <p className="error">{err.code === 'forbidden' ? '이 여행의 멤버가 아니에요' : err.code === 'no_trip' ? '없는 여행이에요' : err.message}</p> : <p className="muted">불러오는 중…</p>}
+      {err?.code === 'forbidden' ? <JoinAsk tripId={tripId} err={err} onReload={load} /> : err ? <p className="error">{err.code === 'no_trip' ? '없는 여행이에요' : err.message}</p> : <p className="muted">불러오는 중…</p>}
       {err?.code === 'forbidden' && <div className="card form">
         <p>지금 <b>{user.name}</b> 님으로 들어와 있어요. 다른 사람이면 바꿔서 들어가세요.</p>
         {pendingCount() > 0
@@ -97,6 +98,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         </div>
       </header>
       <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
+      {!!L.d?.joins?.length && <JoinBar tripId={tripId} joins={L.d.joins} onDone={() => { load(); L.load() }} />}
       {isDemo(tripId) && <div className="demo-bar"><div><b>예시예요 · 고쳐도 저장되지 않아요</b>{DEMO_TIPS[sub] && <p>{DEMO_TIPS[sub]}</p>}</div><Link to="/" className="btn sm">나가기</Link></div>}
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />

@@ -17,7 +17,7 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
 }
 
 /* 닉네임 + 비밀번호 */
-function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
+function LoginForm({ onLogin, hint }: { onLogin: (u: User) => void; hint: string }) {
   const [name, setName] = useState('')
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,7 +32,32 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
       <label>닉네임<input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={12} value={name} onChange={e => setName(e.target.value)} required /></label>
       <label>비밀번호<input autoComplete="current-password" inputMode="numeric" type="password" maxLength={8} value={pin} onChange={e => setPin(e.target.value)} required /></label>
       <button className="btn primary" disabled={busy || !name.trim() || pin.length < 4}>{busy ? '확인 중…' : '들어가기'}</button>
-      <p className="muted small">닉네임과 비밀번호는 여행을 만든 사람이 알려 드려요.</p>
+      <p className="muted small">{hint}</p>
+    </form>
+    {err && <p className="error">{err}</p>}
+  </>
+}
+
+/* 초대 링크로 처음 온 사람: 계정 만들기 + 참가 신청 */
+function SignupForm({ tripId, onLogin }: { tripId: string; onLogin: (u: User) => void }) {
+  const [f, setF] = useState({ name: '', pin: '', again: '' }), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr('')
+    if (!/^\d{4,8}$/.test(f.pin)) { setErr('비밀번호는 숫자 4~8자리로 해 주세요'); return }
+    if (f.pin !== f.again) { setErr('비밀번호 두 칸이 서로 달라요'); return }
+    setBusy(true)
+    try { const j = await api<{ token: string; user: User }>('signup', { tripId, name: f.name, pin: f.pin }); session.save(j.token, j.user); onLogin(j.user) }
+    catch (e) { setErr((e as ApiError).offline ? '인터넷 연결이 필요해요' : (e as Error).message); setBusy(false) }
+  }
+  return <>
+    <form className="card form" onSubmit={submit}>
+      <label>닉네임<input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={12} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required /></label>
+      <div className="row2">
+        <label>비밀번호<input autoComplete="new-password" inputMode="numeric" type="password" maxLength={8} placeholder="숫자 4~8자리" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} required /></label>
+        <label>한 번 더<input autoComplete="new-password" inputMode="numeric" type="password" maxLength={8} value={f.again} onChange={e => setF({ ...f, again: e.target.value })} required /></label>
+      </div>
+      <button className="btn primary" disabled={busy || !f.name.trim() || f.pin.length < 4}>{busy ? '보내는 중…' : '계정 만들고 참가 신청'}</button>
+      <p className="muted small">여행을 만든 사람이 수락하면 볼 수 있어요. 닉네임은 같이 가는 사람에게 보여요.</p>
     </form>
     {err && <p className="error">{err}</p>}
   </>
@@ -41,13 +66,17 @@ function LoginForm({ onLogin }: { onLogin: (u: User) => void }) {
 type TripIntro = { trip: { title: string; start: string; end: string } }
 function TripLogin({ tripId, onLogin }: { tripId: string; onLogin: (u: User) => void }) {
   const [t, setT] = useState<TripIntro | null>(null)
+  const [first, setFirst] = useState(false)
   const [err, setErr] = useState('')
   useEffect(() => { api<TripIntro>('tripLogin', { tripId }).then(setT).catch((e: ApiError) => setErr(e.code === 'no_trip' ? '없는 여행이에요. 링크를 다시 확인해 주세요.' : loginError(e))) }, [tripId])
   return (
     <div className="page narrow">
       {t && <p className="muted">{dateRange(t.trip.start, t.trip.end)}</p>}
       <h1 className="login-title">{t ? t.trip.title : '여행 노트'}</h1>
-      {err ? <><p className="error">{err}</p><p className="small login-alt"><Link to="/" className="muted">처음 화면으로</Link></p></> : <LoginForm onLogin={onLogin} />}
+      {err ? <><p className="error">{err}</p><p className="small login-alt"><Link to="/" className="muted">처음 화면으로</Link></p></> : <>
+        <div className="seg"><button type="button" aria-pressed={!first} onClick={() => setFirst(false)}>로그인</button><button type="button" aria-pressed={first} onClick={() => setFirst(true)}>처음이에요</button></div>
+        {first ? <SignupForm tripId={tripId} onLogin={onLogin} /> : <LoginForm onLogin={onLogin} hint="계정이 없으면 [처음이에요]에서 만들고 참가 신청을 보내세요." />}
+      </>}
     </div>
   )
 }
@@ -104,7 +133,7 @@ function MainLogin({ onLogin }: { onLogin: (u: User) => void }) {
           <button className="btn primary" disabled={busy}>관리자로 시작</button>
         </form>
       ) : (
-        <LoginForm onLogin={onLogin} />
+        <LoginForm onLogin={onLogin} hint="계정이 없으면 친구에게 받은 초대 링크를 열어서 만들 수 있어요." />
       )}
       {err && <p className="error">{err}</p>}
       {err === '사이트 입장 비밀번호가 필요해요' && <a className="btn" href="/__gate?next=/">사이트 비밀번호 입력</a>}

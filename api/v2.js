@@ -6,6 +6,7 @@
 //   users/<userId>      { name, pinHash, admin, can }   관리자가 등록. name = 로그인 닉네임(겹칠 수 없음). can = 관리자가 허락한 권한 { create, edit, members }. 관리자는 여행 멤버가 아니어도 모든 여행을 보고 고침
 //   trips/<tripId>      { title, city, country, start, end, members:[userId], out:[userId], currency, rateManual, cover }
 //                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
+//   joins/<tripId>:<userId>  { at }                 참가 신청 (수락·거절하면 지움)
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
 //   images/<id>         사진 (모든 여행 공용, id 는 무작위)
 //
@@ -18,6 +19,8 @@
 //   tripLogin {tripId}                      → { trip:{title,start,end} }   초대 링크(/t/<id>)의 로그인 화면. 공개라서 사람 이름은 안 줌
 //   bootstrap {sitePw, name, pin}           → 사용자가 하나도 없을 때 첫 관리자 만들기
 //   login     {name, pin}                   → { token, user }   여러 번 틀리면 'locked' (TRIES)
+//   signup    {tripId, name, pin}           → { token, user }   초대 링크로 온 새 사람: 계정 만들고 바로 참가 신청
+//   join      (token) {tripId}              → 참가 신청.  joinReply (token) {tripId, userId, ok} → 수락·거절 (관리자·만든 사람·members 권한)
 //   me        (token)                       → { user, trips:[요약] }
 //   account   (token) {pin, name?, newPin?}  → { user }   내 닉네임·비밀번호 바꾸기. pin = 지금 비밀번호
 //   content   (token) {tripId, v?}          → { trip, me, v, plan, food, places, meta } | { unchanged }
@@ -77,6 +80,13 @@ const pinOk = pin => /^\d{4,8}$/.test(String(pin || ''));
 const rateOf = t => ({ value: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, manual: +t.rateManual > 0, date: (t.rateAuto && t.rateAuto.date) || '' });
 /** 여행 하나. 지운 여행(deleted)은 없는 것으로 */
 async function liveTrip(db, id) { const t = KEY_RE.test(id) && await db.get('trips', id); return t && !t.deleted ? t : null; }
+/** 참가 신청을 받아 줄 수 있는 사람인가 */
+const canAccept = (t, uid, u) => !!u.admin || (isIn(t, uid) && (canOf(u).members || t.by === uid));
+/** 이 여행에 온 신청 [{id,name}] (이미 들어온 사람 제외) */
+async function joinsOf(db, id, t, users) {
+  return (await db.all('joins')).filter(r => r.id.startsWith(id + ':')).sort((a, b) => a.data.at - b.data.at)
+    .map(r => r.id.slice(id.length + 1)).filter(uid => users[uid] && !isIn(t, uid)).map(uid => ({ id: uid, name: users[uid].name }));
+}
 /** 지금 이 여행에 있는 사람인가 (뺀 사람은 아님) */
 const isIn = (t, uid) => (t.members || []).includes(uid) && !(t.out || []).includes(uid);
 function pubTrip(id, t, users) {
@@ -187,6 +197,19 @@ export default async function handler(req, res) {
       return ok(res, { token: makeToken(secret, id), user: pubUser(id, u) });
     }
 
+    // 초대 링크로 온 새 사람. 여행 id(무작위)를 아는 사람만 만들 수 있고, 수락 전에는 여행 내용을 못 봄
+    if (action === 'signup') {
+      const id = String(body.tripId || ''), t = await liveTrip(db, id);
+      if (!t) return fail(res, 404, 'no_trip');
+      const name = String(body.name || '').normalize('NFC').trim().slice(0, 12);
+      if (!name || !pinOk(body.pin)) return fail(res, 400, '닉네임과 4~8자리 숫자 비밀번호가 필요해요');
+      if (await db.hit('tries', 'signup:' + id, 864e5) > 40) return fail(res, 200, 'busy', { msg: '오늘은 이 링크로 더 가입할 수 없어요. 여행을 만든 사람에게 알려 주세요.' });
+      if (nameTaken(await usersMap(db), name)) return fail(res, 409, 'name_taken', { msg: '이미 있는 닉네임이에요. 본인이면 [로그인]으로, 아니면 다른 닉네임으로 해 주세요.' });
+      const uid = 'u-' + randomBytes(8).toString('hex'), u = { name, pinHash: hashPin(secret, body.pin), admin: false, created: Date.now(), via: id };
+      await db.put('users', uid, u); await db.put('joins', id + ':' + uid, { at: Date.now() });
+      return ok(res, { token: makeToken(secret, uid), user: pubUser(uid, u) });
+    }
+
     // ---- 여기부터 로그인 필요 ----
     const userId = readToken(secret, body.token);
     const user = userId && await db.get('users', userId);
@@ -203,10 +226,13 @@ export default async function handler(req, res) {
     if (action === 'me') {
       const users = await usersMap(db);
       const all = await db.all('trips');
-      const trips = all.filter(r => !r.data.deleted).filter(r => isAdmin || isIn(r.data, userId))
-        .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId) }))
+      const joins = (await db.all('joins')).map(r => r.id.split(':')), live = all.filter(r => !r.data.deleted);
+      const asksOf = r => canAccept(r.data, userId, user) ? joins.filter(([t, u]) => t === r.id && users[u] && !isIn(r.data, u)).length : 0;
+      const asking = live.filter(r => !isIn(r.data, userId) && joins.some(([t, u]) => t === r.id && u === userId)).map(r => ({ id: r.id, title: r.data.title || '' }));
+      const trips = live.filter(r => isAdmin || isIn(r.data, userId))
+        .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId), asks: asksOf(r) }))
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
-      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,   // 전체 이름 목록은 관리자만 (멤버 추가를 허락받은 사람에게도 안 줌)
+      return ok(res, { user: pubUser(userId, user), trips, asking, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,   // 전체 이름 목록은 관리자만 (멤버 추가를 허락받은 사람에게도 안 줌)
         deletedTrips: isAdmin ? all.filter(r => r.data.deleted).sort((a, b) => b.data.deleted - a.data.deleted).map(r => pubTrip(r.id, r.data, users)) : undefined });
     }
 
@@ -232,7 +258,7 @@ export default async function handler(req, res) {
       if (action === 'admin.createUser') {
         const name = String(body.name || '').trim().slice(0, 12);
         if (!name || !pinOk(body.pin)) return fail(res, 400, '이름과 4~8자리 숫자 비밀번호가 필요해요');
-        if (nameTaken(await usersMap(db), name)) return fail(res, 409, 'name_taken', { msg: isAdmin ? '이미 있는 닉네임이에요. 위 여행자 목록에서 고르거나 다른 닉네임으로 해 주세요' : '이 사람을 여행에 넣으려면 관리자에게 추가해 달라고 하세요.' });
+        if (nameTaken(await usersMap(db), name)) return fail(res, 409, 'name_taken', { msg: isAdmin ? '이미 있는 닉네임이에요. 위 여행자 목록에서 고르거나 다른 닉네임으로 해 주세요' : '이 사람을 여행에 넣으려면 관리자에게 추가해 달라고 하거나, 초대 링크를 보내 참가 신청을 받으세요.' });
         const id = 'u-' + randomBytes(4).toString('hex'), u = { name, pinHash: hashPin(secret, body.pin), admin: isAdmin && !!body.admin, created: Date.now(), by: userId };
         await db.put('users', id, u);
         return ok(res, { user: pubUser(id, u) });
@@ -290,7 +316,23 @@ export default async function handler(req, res) {
     const trip = await liveTrip(db, tripId);
     if (!trip) return fail(res, 404, 'no_trip');
     const idx = isIn(trip, userId) ? trip.members.indexOf(userId) : -1;
-    if (idx < 0 && !isAdmin) return fail(res, 403, 'forbidden');
+    if (action === 'join') {
+      if (idx < 0) await db.put('joins', tripId + ':' + userId, { at: Date.now() });
+      return ok(res, { joined: idx >= 0 });
+    }
+    // 멤버가 아니면 로그인 화면과 같은 정보(이름·날짜)와 신청했는지만
+    if (idx < 0 && !isAdmin) return fail(res, 403, 'forbidden', action === 'content' ? { trip: { title: trip.title || '', start: trip.start || '', end: trip.end || '' }, asked: !!await db.get('joins', tripId + ':' + userId) } : {});
+    if (action === 'joinReply') {
+      const uid = String(body.userId || ''), jid = tripId + ':' + uid;
+      if (!canAccept(trip, userId, user)) return fail(res, 403, 'forbidden');
+      if (!KEY_RE.test(uid) || !await db.get('joins', jid)) return fail(res, 404, 'no_join', { msg: '이미 처리한 신청이에요' });
+      if (body.ok === true && await db.get('users', uid)) {   // 자리(번호)는 그대로 두고 새 사람만 뒤에. 뺐던 사람이면 원래 번호로
+        const had = trip.members || [];
+        await db.patch('trips', tripId, { members: had.includes(uid) ? had : [...had, uid], out: (trip.out || []).filter(m => m !== uid) });
+      }
+      await db.del('joins', jid);
+      return ok(res, {});
+    }
     const me = idx < 0 ? null : idx;
     const visible = (col, d) => !PRIVATE_COLS.has(col) || ownerOf(d) === null || (me !== null && ownerOf(d) === me);
 
@@ -320,11 +362,12 @@ export default async function handler(req, res) {
 
     if (action === 'list') {
       const t2 = await refreshRate(db, tripId, trip);
+      const joins = canAccept(trip, userId, user) ? await joinsOf(db, tripId, trip, await usersMap(db)) : undefined;   // 신청은 바뀐 게 없다는 답에도 늘 같이
       const v = 'l' + me + ':' + await db.version(LIST_COLS.map(c => tcol(tripId, c)));
-      if (body.v && body.v === v) return ok(res, { unchanged: true, v, me, rate: rateOf(t2) });
+      if (body.v && body.v === v) return ok(res, { unchanged: true, v, me, joins, rate: rateOf(t2) });
       const out = {};
       for (const col of LIST_COLS) { out[col] = {}; for (const r of await db.all(tcol(tripId, col))) if (visible(col, r.data)) out[col][r.id] = r.data; }
-      return ok(res, { v, me, rate: rateOf(t2), ...out, ts: Date.now() });
+      return ok(res, { v, me, joins, rate: rateOf(t2), ...out, ts: Date.now() });
     }
 
     if (action === 'write') {

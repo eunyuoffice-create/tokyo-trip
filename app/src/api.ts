@@ -6,7 +6,7 @@ export type User = { id: string; name: string; admin: boolean; can?: Can }
 export type Member = { id: string; name: string; out?: boolean }   // out = 여행에서 뺀 사람 (번호 유지용으로 남아 있음)
 export type Trip = {
   id: string; title: string; city: string; country: string; start: string; end: string
-  currency: string; rate: number | null; cover: string; members: Member[]; joined?: boolean; by?: string
+  currency: string; rate: number | null; cover: string; members: Member[]; joined?: boolean; by?: string; asks?: number   // asks = 내가 받아 줄 참가 신청 수
 }
 /** 관리자이거나 관리자가 허락한 일인가 (서버도 같은 규칙으로 다시 확인) */
 export const allowed = (u: User, k: keyof Can) => u.admin || !!u.can?.[k]

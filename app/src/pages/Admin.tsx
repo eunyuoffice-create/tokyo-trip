@@ -50,7 +50,7 @@ export default function Admin({ user }: { user: User }) {
       {admin && <h2 className="sec-h">여행</h2>}
       {made && <div className="card form">
         <b>{made.title} 여행을 만들었어요</b>
-        <p className="muted small">이 링크를 여행자에게 보내세요. 등록된 닉네임과 비밀번호를 넣으면 들어와요.</p>
+        <p className="muted small">이 링크를 친구에게 보내세요. 여행자로 넣은 사람은 로그인하면 바로 들어오고, 다른 사람은 참가 신청을 보내요. 신청은 여행 화면에서 수락해요.</p>
         <Invite id={made.id} />
         <Link className="btn primary" to={`/t/${made.id}`}>일정 짜러 가기</Link>
       </div>}
@@ -58,7 +58,7 @@ export default function Admin({ user }: { user: User }) {
       {draft && (
         <form className="card form" onSubmit={submitTrip}>
           <TripFields draft={draft} onChange={setDraft} users={users.filter(u => admin || u.id !== user.id)} trip={trips.find(t => t.id === draft.id)} people={allowed(user, 'members')} onAddUser={addTraveler} />
-          {!allowed(user, 'members') && <p className="muted small">여행자는 관리자에게 추가를 부탁하세요.</p>}
+          {!allowed(user, 'members') && <p className="muted small">여행을 만든 뒤 초대 링크를 보내면 친구가 참가 신청을 해요.</p>}
           <div className="row2">
             {admin ? <button type="button" className="btn" onClick={() => setDraft(null)}>취소</button> : <Link to="/" className="btn">취소</Link>}
             <button className="btn primary">저장</button>
