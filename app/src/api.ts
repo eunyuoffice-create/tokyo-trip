@@ -18,7 +18,8 @@ export type ColName = 'plan' | 'food' | 'places'
 export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; at: number }
 
 export class ApiError extends Error { code: string; offline: boolean
-  constructor(code: string, msg?: string, offline = false) { super(msg || code); this.code = code; this.offline = offline } }
+  data?: Record<string, unknown>
+  constructor(code: string, msg?: string, offline = false, data?: Record<string, unknown>) { super(msg || code); this.code = code; this.offline = offline; this.data = data } }
 
 const store = {
   get<T>(k: string): T | null { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) as T : null } catch { return null } },
@@ -38,10 +39,10 @@ export const session = {
   },
 }
 
-export async function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+export async function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}, timeout = 12000): Promise<T> {
   let r: Response
   try {
-    const c = new AbortController(); const timer = setTimeout(() => c.abort(), 12000)
+    const c = new AbortController(); const timer = setTimeout(() => c.abort(), timeout)
     r = await fetch('/api/v2', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: c.signal,
       body: JSON.stringify({ action, token: session.token, ...body }) }).finally(() => clearTimeout(timer))
   } catch { throw new ApiError('offline', '연결 안 됨', true) }
@@ -54,7 +55,7 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   if (!j.ok) {
     // 로그인 만료, 또는 서버에 계정이 하나도 없음(다른 DB로 바뀜 등) → 저장된 로그인 지우고 로그인 화면으로
     if (j.error === 'auth' || j.error === 'not_setup') { session.clear(); window.dispatchEvent(new Event('v2-logout')) }
-    throw new ApiError(j.error || 'error', j.error)
+    throw new ApiError(j.error || 'error', j.error, false, j)
   }
   return j as T
 }

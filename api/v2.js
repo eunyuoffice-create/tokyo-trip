@@ -21,12 +21,15 @@
 //   content   (token) {tripId, v?}          → { trip, me, v, plan, food, places, meta } | { unchanged }
 //   list      (token) {tripId, v?}          → { me, v, expenses, transfers, memos, meta } | { unchanged }
 //   write     (token) {tripId, ops:[{op, col, id, data}]}   col: 여행 컬렉션 또는 'images'
+//   rate      (token) {tripId, rate}        → 환율 직접 정하기 (현지 통화 1 = 몇 원). 0 이면 자동
+//   receipt   (token) {tripId, image}       → { receipt, usage }   영수증 읽기.  usage (token) {tripId} → { usage }
 //   admin.createUser  (관리자) {name, pin, admin?}
 //   admin.setPin      (관리자) {userId, pin}
 //   admin.saveTrip    (관리자) {trip:{id?, title, city, country, start, end, members, currency}}
 //   admin.deleteTrip  (관리자) {tripId}   → 여행 문서만 지움 (내용은 남김, 실수 복구용)
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { store, dbEnvNames, hasDbUrl, dbHost } from './_lib/store.js';
+import { readReceipt, usageOf, bumpUsage } from './_lib/receipt.js';
 import { migrateLegacy } from './_lib/migrate.js';
 export const config = { maxDuration: 30 };
 
@@ -64,10 +67,24 @@ function readToken(secret, t) {
 const ownerOf = d => (d && d.owner !== null && d.owner !== undefined && d.owner !== '') ? +d.owner : null;
 const pubUser = (id, u) => ({ id, name: u.name, admin: !!u.admin });
 const pinOk = pin => /^\d{4,8}$/.test(String(pin || ''));
+const rateOf = t => ({ value: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, manual: +t.rateManual > 0, date: (t.rateAuto && t.rateAuto.date) || '' });
 function pubTrip(id, t, users) {
   return { id, title: t.title || '', city: t.city || '', country: t.country || '', start: t.start || '', end: t.end || '',
     currency: t.currency || 'KRW', rate: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, cover: t.cover || '',
     members: (t.members || []).map(uid => ({ id: uid, name: (users[uid] && users[uid].name) || '(삭제됨)' })) };
+}
+/* 환율 자동: 현지 통화 1 = 몇 원. 6시간마다, 'list' 때 받아 trips/<id>.rateAuto 에 저장. 실패해도 기존 값 유지 */
+async function refreshRate(db, id, trip) {
+  const cur = trip.currency || 'KRW';
+  if (cur === 'KRW' || (trip.rateAuto && Date.now() - (trip.rateAuto.at || 0) < 6 * 3600e3)) return trip;
+  let got = null;
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/' + cur, { signal: AbortSignal.timeout(4000) }); const j = await r.json();
+    if (+j.rates.KRW > 0) got = { value: +j.rates.KRW, date: String(j.time_last_update_utc || '').slice(5, 16).trim(), src: 'ExchangeRate-API' };
+  } catch (_) {}
+  const rateAuto = { ...(trip.rateAuto || {}), ...(got || {}), at: Date.now() };
+  try { await db.patch('trips', id, { rateAuto }); } catch (_) {}
+  return { ...trip, rateAuto };
 }
 async function usersMap(db) { const m = {}; for (const r of await db.all('users')) m[r.id] = r.data; return m; }
 async function secretOf(db, create) {
@@ -212,6 +229,7 @@ export default async function handler(req, res) {
         const next = { ...(prev || { created: Date.now() }), title, city: String(t.city || '').slice(0, 30), country: String(t.country || '').slice(0, 30),
           start: /^\d{4}-\d{2}-\d{2}$/.test(t.start || '') ? t.start : '', end: /^\d{4}-\d{2}-\d{2}$/.test(t.end || '') ? t.end : '',
           currency: /^[A-Z]{3}$/.test(t.currency || '') ? t.currency : 'KRW', rateManual: +t.rateManual > 0 ? +t.rateManual : (prev && prev.rateManual) || 0, members };
+        if (prev && (prev.currency || 'KRW') !== next.currency) { next.rateAuto = null; next.rateManual = 0; }   // 통화가 바뀌면 옛 환율은 버림
         await db.put('trips', id, next);
         return ok(res, { trip: pubTrip(id, next, users) });
       }
@@ -240,12 +258,29 @@ export default async function handler(req, res) {
       return ok(res, { v, me, trip: pubTrip(tripId, trip, await usersMap(db)), ...out });
     }
 
+    if (action === 'rate') {
+      const rate = +body.rate; if (!(rate >= 0 && rate < 1e6)) return fail(res, 400, '환율은 숫자로 넣어주세요');
+      await db.patch('trips', tripId, { rateManual: rate });
+      return ok(res, { trip: pubTrip(tripId, { ...trip, rateManual: rate }, await usersMap(db)) });
+    }
+
+    if (action === 'usage') return ok(res, { usage: await usageOf(db) });
+    if (action === 'receipt') {
+      if (!process.env.GEMINI_API_KEY) return fail(res, 200, 'no_key');
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
+      if (!m) return fail(res, 400, 'bad image');
+      if (m[2].length > 2400000) return fail(res, 413, '사진이 너무 커요');
+      try { const receipt = await readReceipt(m[1], m[2], [...new Set([trip.currency || 'KRW', 'KRW'])]); return ok(res, { receipt, usage: await bumpUsage(db) }); }
+      catch (e) { const quota = !!(e && e.quota); return fail(res, 200, quota ? 'quota' : 'receipt', { usage: quota ? await bumpUsage(db, true) : await usageOf(db) }); }
+    }
+
     if (action === 'list') {
+      const t2 = await refreshRate(db, tripId, trip);
       const v = 'l' + me + ':' + await db.version(LIST_COLS.map(c => tcol(tripId, c)));
-      if (body.v && body.v === v) return ok(res, { unchanged: true, v, me });
+      if (body.v && body.v === v) return ok(res, { unchanged: true, v, me, rate: rateOf(t2) });
       const out = {};
       for (const col of LIST_COLS) { out[col] = {}; for (const r of await db.all(tcol(tripId, col))) if (visible(col, r.data)) out[col][r.id] = r.data; }
-      return ok(res, { v, me, ...out, ts: Date.now() });
+      return ok(res, { v, me, rate: rateOf(t2), ...out, ts: Date.now() });
     }
 
     if (action === 'write') {

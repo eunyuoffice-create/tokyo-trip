@@ -20,10 +20,10 @@ export async function imageSrc(id: string): Promise<string> {
 
 // 'img/…'(사이트에 같이 올라간 사진 파일)·http·data: 는 그대로 주소로, 나머지는 images 컬렉션 id
 const isPath = (ref: string) => /^(img\/|\/img\/|https?:|data:)/.test(ref)
-export function Img({ id, className, onClick }: { id: string; className?: string; onClick?: (src: string) => void }) {
+export function Img({ id, className, onClick, fallback }: { id: string; className?: string; fallback?: string; onClick?: (src: string) => void }) {
   const direct = isPath(id) ? (id.startsWith('img/') ? '/' + id : id) : ''
   const [src, setSrc] = useState(direct || mem.get(id) || '')
-  useEffect(() => { let ok = true; if (!src && !direct) imageSrc(id).then(s => ok && setSrc(s)).catch(() => {}); return () => { ok = false } }, [id, src, direct])
+  useEffect(() => { let ok = true; if (!src && !direct) imageSrc(id).catch(e => { if (fallback) return imageSrc(fallback); throw e }).then(s => ok && setSrc(s)).catch(() => {}); return () => { ok = false } }, [id, src, direct, fallback])
   return src ? <img className={className} src={src} alt="" loading="lazy" onClick={onClick ? () => onClick(src) : undefined} /> : <span className={(className || '') + ' img-ph'} />
 }
 
@@ -36,12 +36,33 @@ function resize(file: File, max = 1280): Promise<{ data: string; w: number; h: n
       const enc = (type: string, q: number) => { const d = c.toDataURL(type, q); return d.startsWith('data:' + type) ? d : null }
       let q = 0.8; let d = enc('image/webp', q) || enc('image/jpeg', q)!; const type = d.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg'
       while (d.length > 420000 && q > 0.4) { q -= 0.12; d = enc(type, q)! }
-      URL.revokeObjectURL(url); res({ data: d, w, h })
+      URL.revokeObjectURL(url)
+      if (d.length > 580000 && max > 400) { resize(file, Math.round(max * .75)).then(res, rej); return }   // 서버 한도(60만 자) 안으로
+      res({ data: d, w, h })
     }
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 열 수 없어요')) }
     im.src = url
   })
 }
+
+/** 사진 한 장 고르기 (camera 면 카메라 바로). 취소하면 null */
+export function pickFile(camera: boolean): Promise<File | null> {
+  return new Promise(resolve => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; if (camera) inp.setAttribute('capture', 'environment'); inp.style.display = 'none'
+    document.body.appendChild(inp)
+    const done = (f: File | null) => { inp.remove(); resolve(f) }
+    inp.onchange = () => done(inp.files?.[0] || null); inp.oncancel = () => done(null); inp.click()
+  })
+}
+/** 영수증 사진: 원본(1600px)과 목록용 작은 사진(<id>.t)을 같이 저장 */
+export async function uploadReceipt(tripId: string, file: File) {
+  const [r, t] = await Promise.all([resize(file, 1600), resize(file, 240)]); const id = 'im-' + newId()
+  mem.set(id, r.data); mem.set(id + '.t', t.data)
+  try { const c = await caches.open(CACHE); await c.put(ckey(id), new Response(r.data)); await c.put(ckey(id + '.t'), new Response(t.data)) } catch { /* */ }
+  const how = await send(tripId, [{ op: 'set', col: 'images', id, data: { ...r, kind: 'receipt' } }, { op: 'set', col: 'images', id: id + '.t', data: { data: t.data, kind: 'thumb' } }])
+  return { id, data: r.data, queued: how === 'queued' }
+}
+export const dropReceipt = (tripId: string, id: string) => { send(tripId, [id, id + '.t'].map(x => ({ op: 'delete' as const, col: 'images', id: x }))).catch(() => {}) }
 
 /** 사진 고르기 → 줄여서 저장(오프라인이면 대기열) → id 목록 */
 export function pickImages(tripId: string, max: number): Promise<string[]> {

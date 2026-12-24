@@ -33,8 +33,9 @@ http.createServer(async (req, res) => {
     const vres = { status(c) { res.statusCode = c; return vres; }, setHeader: (k, v) => res.setHeader(k, v), json(o) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); }, end: () => res.end() };
     return (u.pathname === '/api/v2' ? handlerV2 : handler)(vreq, vres);
   }
-  let p = path.join(root, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
-  if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.statusCode = 404; return res.end('not found'); }
+  let p; try { p = path.join(root, decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)); } catch (_) { res.statusCode = 400; return res.end('bad path'); }
+  // 같은 와이파이에서 열리므로 .env·.git·dev/.data.json 처럼 점으로 시작하는 파일·폴더는 절대 내주지 않음
+  if (!p.startsWith(root + path.sep) || path.relative(root, p).split(path.sep).some(x => x.startsWith('.')) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.statusCode = 404; return res.end('not found'); }
   res.setHeader('Content-Type', types[path.extname(p)] || 'application/octet-stream');
   res.setHeader('Cache-Control', 'no-store');
   fs.createReadStream(p).pipe(res);

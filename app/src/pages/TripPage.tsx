@@ -9,6 +9,7 @@ import { pendingCount, type Op } from '../outbox'
 import { SyncLine } from '../ui'
 import { reorderOps, useTrip } from '../useTrip'
 import { useList } from '../useList'
+import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { dateRange, dday, dirUrl, mapUrl, md, todayLocal, weekday } from '../util'
 
@@ -77,13 +78,13 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
           <button type="button" className="btn sm tripbtn" onClick={() => setTripInfo(true)}>✈ 항공·숙소</button>
           <div>{t.members.map((m, i) => <span key={m.id} className={i === c.me ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}</div>{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
       </header>
-      <SyncLine err={err || (sub === 'memo' ? L.err : null)} at={c.at} />
+      <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} write={L.write} />} />
-        <Route path="ledger" element={<Soon what="정산" />} />
+        <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
       {addBar && <div className="addbar"><button className="btn primary" onClick={() => setEdit({ col: addBar[0] as ColName, id: null })}>+ {addBar[1]}</button></div>}
@@ -101,9 +102,6 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
   )
 }
 
-function Soon({ what }: { what: string }) {
-  return <div className="card empty">{what}은 아직 준비 중이에요.</div>
-}
 function EditBtn({ onClick }: { onClick: () => void }) {
   return <button type="button" className="edit-btn" aria-label="수정" onClick={e => { e.stopPropagation(); onClick() }}><PenIcon /></button>
 }

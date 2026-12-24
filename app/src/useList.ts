@@ -15,7 +15,16 @@ export type Memo = {
   body?: string; items?: MemoItem[]; images?: string[]; done?: boolean; order?: number; ts?: number; by?: number | string
   blocks?: Block[]; cover?: string; links?: Link[]; legs?: Leg[]; hotel?: Hotel; kind?: 'move'
 }
-export type ListData = { v: string; me: number | null; memos: Memo[]; expenses: Record<string, unknown>[]; transfers: Record<string, unknown>[]; meta: Record<string, unknown>; at: number }
+export type ExpItem = { name: string; nameKo: string; qty: number; price: number; sel: boolean; man?: boolean }
+export type Expense = {
+  id: string; owner?: number | null; title?: string; amount: number; cur: string; day?: string; cat?: string; payer: number; parts?: number[]
+  custom?: Record<string, number> | null; memo?: string; links?: Link[]; ts?: number; by?: number | string
+  settled?: boolean; settledBy?: number | null; settleId?: string | null
+  receipt?: string | null; items?: ExpItem[] | null; rcTotal?: number | null; autoSum?: boolean | null; rcNote?: string | null
+}
+export type Transfer = { id: string; from: number; to: number; amount: number; cur: string; memo?: string; ts?: number; kind?: string; n?: number; closed?: string | null }
+export type Rate = { value: number | null; manual: boolean; date: string }
+export type ListData = { v: string; me: number | null; memos: Memo[]; expenses: Expense[]; transfers: Transfer[]; rate?: Rate; meta: Record<string, unknown>; at: number }
 
 const COLS = ['memos', 'expenses', 'transfers'] as const
 const key = (tripId: string) => 'v2_list_' + tripId
@@ -36,10 +45,10 @@ export function applyListOps(d: ListData, ops: Op[]): ListData {
 
 async function fetchList(tripId: string): Promise<ListData> {
   const prev = cache.get<ListData>(key(tripId))
-  type Raw = { unchanged?: boolean; v: string; me: number | null; memos: Record<string, object>; expenses: Record<string, object>; transfers: Record<string, object>; meta: Record<string, unknown> }
+  type Raw = { unchanged?: boolean; v: string; rate?: Rate; me: number | null; memos: Record<string, object>; expenses: Record<string, object>; transfers: Record<string, object>; meta: Record<string, unknown> }
   const j = await api<Raw>('list', { tripId, v: prev?.v })
-  if (j.unchanged && prev) { const n = { ...prev, at: Date.now() }; cache.set(key(tripId), n); return n }
-  const n: ListData = { v: j.v, me: j.me, memos: toList<Memo>(j.memos), expenses: toList(j.expenses), transfers: toList(j.transfers), meta: j.meta || {}, at: Date.now() }
+  if (j.unchanged && prev) { const n = { ...prev, rate: j.rate, at: Date.now() }; cache.set(key(tripId), n); return n }
+  const n: ListData = { v: j.v, me: j.me, rate: j.rate, memos: toList<Memo>(j.memos), expenses: toList<Expense>(j.expenses), transfers: toList<Transfer>(j.transfers), meta: j.meta || {}, at: Date.now() }
   cache.set(key(tripId), n)
   return n
 }

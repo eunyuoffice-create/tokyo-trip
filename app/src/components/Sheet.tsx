@@ -33,11 +33,12 @@ export function ArmButton({ label, armedLabel, onConfirm, className = 'btn dange
 }
 
 /* 토스트 */
-const ToastCtx = createContext<(msg: string) => void>(() => {})
+const ToastCtx = createContext<(msg: string, undo?: () => void) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState('')
+  const [undo, setUndo] = useState<(() => void) | null>(null)
   const t = useRef<number | undefined>(undefined)
-  const show = useCallback((m: string) => { setMsg(m); clearTimeout(t.current); t.current = window.setTimeout(() => setMsg(''), 2600) }, [])
-  return <ToastCtx.Provider value={show}>{children}{msg && createPortal(<div className="toast" role="status">{msg}</div>, document.body)}</ToastCtx.Provider>
+  const show = useCallback((m: string, u?: () => void) => { setMsg(m); setUndo(() => u || null); clearTimeout(t.current); t.current = window.setTimeout(() => setMsg(''), u ? 7000 : 2600) }, [])
+  return <ToastCtx.Provider value={show}>{children}{msg && createPortal(<div className="toast" role="status">{msg}{undo && <button type="button" onClick={() => { setMsg(''); undo() }}>되돌리기</button>}</div>, document.body)}</ToastCtx.Provider>
 }
