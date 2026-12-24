@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { dateRange } from '../util'
 import { api, ApiError, session, type Trip, type User } from '../api'
-import { createUser, draftOf, saveTrip, TripFields, type Draft, type NewUser } from '../components/TripForm'
+import { createUser, DeleteTrip, deleteTrip, draftOf, saveTrip, TripFields, type Draft, type NewUser } from '../components/TripForm'
 
 const empty: Draft = { title: '', country: '', city: '', start: '', end: '', currency: 'KRW', members: [] }
 
@@ -25,6 +25,7 @@ function Invite({ id }: { id: string }) {
 export default function Admin() {
   const [users, setUsers] = useState<User[]>([])
   const [trips, setTrips] = useState<Trip[]>([])
+  const [gone, setGone] = useState<Trip[]>([])
   const [msg, setMsg] = useState('')
   const [nu, setNu] = useState({ name: '', pin: '' })
   const [params] = useSearchParams()
@@ -32,7 +33,7 @@ export default function Admin() {
   const [draft, setDraft] = useState<Draft | null>(() => params.get('new') ? blank() : null)
   const [made, setMade] = useState<Trip | null>(null)
 
-  const load = useCallback(() => api<{ trips: Trip[]; users: User[] }>('me').then(j => { setTrips(j.trips); setUsers(j.users || []) }).catch((e: ApiError) => setMsg(e.message)), [])
+  const load = useCallback(() => api<{ trips: Trip[]; users: User[]; deletedTrips?: Trip[] }>('me').then(j => { setTrips(j.trips); setGone(j.deletedTrips || []); setUsers(j.users || []) }).catch((e: ApiError) => setMsg(e.message)), [])
   useEffect(() => { load() }, [load])
   const run = async (p: Promise<unknown>, ok: string) => { setMsg(''); try { await p; setMsg(ok); await load(); return true } catch (e) { setMsg((e as Error).message); return false } }
 
@@ -69,6 +70,7 @@ export default function Admin() {
             <button type="button" className="btn" onClick={() => setDraft(null)}>취소</button>
             <button className="btn primary">저장</button>
           </div>
+          {draft.id && <DeleteTrip onDelete={() => { const id = draft.id!; run(deleteTrip(id).then(() => setDraft(null)), '여행을 지웠어요. 아래 [지운 여행]에서 되살릴 수 있어요') }} />}
         </form>
       )}
       <div className="list">
@@ -82,6 +84,11 @@ export default function Admin() {
           </div>
         ))}
       </div>
+
+      {gone.length > 0 && <details className="card xdet gone"><summary><b>지운 여행 {gone.length}개</b><i className="chev" /></summary>
+        {gone.map(t => <div key={t.id} className="row"><div><b>{t.title}</b><div className="muted small">{dateRange(t.start, t.end)}</div></div>
+          <button type="button" className="btn sm" onClick={() => run(api('admin.restoreTrip', { tripId: t.id }), '여행을 되살렸어요')}>되살리기</button></div>)}
+      </details>}
 
       <h2 className="sec-h">사람</h2>
       {!draft && <form className="card form" onSubmit={e => { e.preventDefault(); addUser(nu).then(ok => { if (ok) setNu({ name: '', pin: '' }) }) }}>

@@ -34,7 +34,7 @@ export function useTrip(tripId: string) {
     if (isDemo(tripId)) return
     try { const x = await fetchContent(tripId); if (alive.current) { setC(applyOps(x, pendingOps(tripId))); setErr(null) } }
     catch (e) {
-      if ((e as ApiError).code === 'forbidden') { cache.del(contentKey(tripId)); cache.del('v2_list_' + tripId); if (alive.current) setC(null) }   // 여행에서 빠진 사람: 저장해 둔 내용도 지움
+      if (['forbidden', 'no_trip'].includes((e as ApiError).code)) { cache.del(contentKey(tripId)); cache.del('v2_list_' + tripId); if (alive.current) setC(null) }   // 여행에서 빠졌거나 지운 여행: 저장해 둔 내용도 지움
       if (alive.current) setErr(e as ApiError)
     }
   }, [tripId])

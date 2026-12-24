@@ -69,6 +69,8 @@ const ownerOf = d => (d && d.owner !== null && d.owner !== undefined && d.owner 
 const pubUser = (id, u) => ({ id, name: u.name, admin: !!u.admin });
 const pinOk = pin => /^\d{4,8}$/.test(String(pin || ''));
 const rateOf = t => ({ value: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, manual: +t.rateManual > 0, date: (t.rateAuto && t.rateAuto.date) || '' });
+/** 여행 하나. 지운 여행(deleted)은 없는 것으로 */
+async function liveTrip(db, id) { const t = KEY_RE.test(id) && await db.get('trips', id); return t && !t.deleted ? t : null; }
 /** 지금 이 여행에 있는 사람인가 (뺀 사람은 아님) */
 const isIn = (t, uid) => (t.members || []).includes(uid) && !(t.out || []).includes(uid);
 function pubTrip(id, t, users) {
@@ -125,7 +127,7 @@ export default async function handler(req, res) {
 
     // 초대 링크로 연 로그인 화면: 여행 이름과 그 여행 멤버만
     if (action === 'tripLogin') {
-      const id = String(body.tripId || ''), t = KEY_RE.test(id) && await db.get('trips', id);
+      const id = String(body.tripId || ''), t = await liveTrip(db, id);
       if (!t) return fail(res, 404, 'no_trip');
       const p = pubTrip(id, t, await usersMap(db));
       return ok(res, { trip: { title: p.title, start: p.start, end: p.end }, users: p.members.filter(m => !m.out) });
@@ -196,10 +198,12 @@ export default async function handler(req, res) {
 
     if (action === 'me') {
       const users = await usersMap(db);
-      const trips = (await db.all('trips')).filter(r => isAdmin || isIn(r.data, userId))
+      const all = await db.all('trips');
+      const trips = all.filter(r => !r.data.deleted).filter(r => isAdmin || isIn(r.data, userId))
         .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId) }))
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
-      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined });
+      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,
+        deletedTrips: isAdmin ? all.filter(r => r.data.deleted).sort((a, b) => b.data.deleted - a.data.deleted).map(r => pubTrip(r.id, r.data, users)) : undefined });
     }
 
     if (action.startsWith('admin.')) {
@@ -227,6 +231,7 @@ export default async function handler(req, res) {
         const users = await usersMap(db);
         const want = [...new Set((Array.isArray(t.members) ? t.members : []).map(String))].filter(m => users[m]);
         const prev = await db.get('trips', id);
+        if ((t.id && !prev) || (prev && prev.deleted)) return fail(res, 404, '지운 여행이에요');   // 옛 화면에서 저장해도 되살아나지 않게
         // 멤버 순서 = 지출·메모의 번호. 있던 사람의 자리는 절대 안 바꾸고 새 사람만 뒤에. 빠진 사람은 out 에 넣어 접속만 막음 (다시 넣으면 원래 번호로)
         const had = (prev && prev.members) || [], members = [...had, ...want.filter(m => !had.includes(m))], out = had.filter(m => !want.includes(m));
         if (t.start && t.end && t.end < t.start) return fail(res, 400, '끝나는 날이 시작하는 날보다 빨라요');
@@ -237,9 +242,10 @@ export default async function handler(req, res) {
         await db.put('trips', id, next);
         return ok(res, { trip: pubTrip(id, next, users) });
       }
-      if (action === 'admin.deleteTrip') {
-        const id = String(body.tripId || ''); if (!KEY_RE.test(id)) return fail(res, 400, 'bad id');
-        await db.del('trips', id);
+      // 삭제 = 숨김 표시만. 일정·메모·지출은 그대로 두고 restoreTrip 으로 되살림
+      if (action === 'admin.deleteTrip' || action === 'admin.restoreTrip') {
+        const id = String(body.tripId || ''), del = action === 'admin.deleteTrip';
+        if (!KEY_RE.test(id) || !await db.patch('trips', id, { deleted: del ? Date.now() : 0 })) return fail(res, 404, 'no_trip');
         return ok(res, {});
       }
       return fail(res, 400, 'unknown action');
@@ -247,7 +253,7 @@ export default async function handler(req, res) {
 
     // ---- 여행 단위 ----
     const tripId = String(body.tripId || '');
-    const trip = KEY_RE.test(tripId) && await db.get('trips', tripId);
+    const trip = await liveTrip(db, tripId);
     if (!trip) return fail(res, 404, 'no_trip');
     const idx = isIn(trip, userId) ? trip.members.indexOf(userId) : -1;
     if (idx < 0 && !isAdmin) return fail(res, 403, 'forbidden');

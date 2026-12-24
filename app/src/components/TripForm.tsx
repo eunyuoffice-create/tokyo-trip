@@ -1,7 +1,7 @@
 // 여행 정보·여행자 입력칸 (관리 화면의 새 여행·수정, 여행 화면의 [여행 수정]). 관리자만
 import { useState } from 'react'
-import { api, type Trip, type User } from '../api'
-import { Sheet } from './Sheet'
+import { api, cache, contentKey, type Trip, type User } from '../api'
+import { ArmButton, Sheet } from './Sheet'
 
 export type Draft = { id?: string; title: string; country: string; city: string; start: string; end: string; currency: string; members: string[] }
 export type NewUser = { name: string; pin: string }
@@ -47,8 +47,18 @@ export function TripFields({ draft, onChange, users, trip, onAddUser }: {
   </>
 }
 
+export async function deleteTrip(id: string) {
+  await api('admin.deleteTrip', { tripId: id })
+  cache.del(contentKey(id)); cache.del('v2_list_' + id)
+  const me = cache.get<{ trips: Trip[] }>('v2_me'); if (me) cache.set('v2_me', { ...me, trips: me.trips.filter(t => t.id !== id) })
+}
+export function DeleteTrip({ onDelete }: { onDelete: () => void }) {
+  return <div className="del-trip"><p className="muted small">지우면 여행자 모두의 목록에서 사라지고 링크도 안 열려요. 관리 화면에서 되살릴 수 있어요.</p>
+    <ArmButton label="여행 삭제" armedLabel="한 번 더 누르면 삭제" onConfirm={onDelete} /></div>
+}
+
 /* 여행 화면에서 바로 고치기 */
-export function TripSheet({ trip, users, onClose, onSaved, onUser }: { trip: Trip; users: User[]; onClose: () => void; onSaved: () => void; onUser: (u: User) => void }) {
+export function TripSheet({ trip, users, onClose, onSaved, onDeleted, onUser }: { trip: Trip; users: User[]; onClose: () => void; onSaved: () => void; onDeleted: () => void; onUser: (u: User) => void }) {
   const [draft, setDraft] = useState(() => draftOf(trip)), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(''); setBusy(true)
@@ -59,6 +69,7 @@ export function TripSheet({ trip, users, onClose, onSaved, onUser }: { trip: Tri
       <TripFields draft={draft} onChange={setDraft} users={users} trip={trip} onAddUser={async u => {
         setErr(''); try { const x = await createUser(u); onUser(x); setDraft(d => ({ ...d, members: [...d.members, x.id] })); return true } catch (e) { setErr((e as Error).message); return false }
       }} />
+      <DeleteTrip onDelete={() => { setErr(''); deleteTrip(trip.id).then(onDeleted).catch((e: Error) => setErr(e.message)) }} />
     </form>
   </Sheet>
 }

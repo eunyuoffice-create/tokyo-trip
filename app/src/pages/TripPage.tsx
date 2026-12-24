@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
@@ -39,11 +39,12 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const closeMenu = useCallback(() => setMenu(null), [])
   const toast = useToast()
   const loc = useLocation()
+  const nav = useNavigate()
   const [edit, setEdit] = useState<EditTarget>(null)
   const [te, setTe] = useState<{ trip: Trip; users: User[] } | null>(null)   // 관리자 [여행 수정]: 누를 때 서버의 최신 정보를 받아 엶 (저장된 옛 내용으로 고치면 사람이 빠질 수 있음)
   const closeTripEdit = useCallback(() => setTe(null), [])
   const editTrip = () => { api<{ trips: Trip[]; users?: User[] }>('me').then(j => { const trip = j.trips.find(x => x.id === tripId); if (trip) setTe({ trip, users: j.users || [] }) }).catch(e => toast(e.offline ? '인터넷 연결이 필요해요' : e.message)) }
-  const gone = err?.code === 'forbidden', clearList = L.clear
+  const gone = err?.code === 'forbidden' || err?.code === 'no_trip', clearList = L.clear
   useEffect(() => { if (gone) clearList() }, [gone, clearList])
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
@@ -114,7 +115,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
 
       {menu === 'trips' && <TripsSheet current={tripId} user={user} onClose={closeMenu} />}
       {menu === 'settings' && <SettingsSheet trip={t} user={user} onEdit={() => { closeMenu(); editTrip() }} onLogout={onLogout} onClose={closeMenu} />}
-      {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
+      {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onDeleted={() => { nav('/', { replace: true }); toast('여행을 지웠어요. 관리에서 되살릴 수 있어요') }} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {areaEdit && <AreasEditor col={areaEdit} areas={areaEdit === 'food' ? foodAreas : placeAreas} food={c.food} places={c.places} onClose={closeAreas} onSave={(ops, renamed) => {
         setAreaEdit(null); (areaEdit === 'food' ? setArea : setPlaceArea)(a => renamed[a] || a); save(ops, '지역을 고쳤어요')
