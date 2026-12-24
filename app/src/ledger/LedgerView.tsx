@@ -20,6 +20,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 }) {
   const toast = useToast()
   const [pick, setScope] = useState<Scope>('mine')
+  const [dayPick, setDay] = useState('')   // '' = 모든 날짜
   const [open, setOpen] = useState<Open>(null)
   const [scanning, setScanning] = useState(false)
   const close = useCallback(() => setOpen(null), [])
@@ -32,7 +33,10 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   const days = ['pre', ...tripDays], t0 = todayLocal()
   const today = !tripDays.length || tripDays.includes(t0) ? t0 : t0 < tripDays[0] ? 'pre' : tripDays[tripDays.length - 1]
   const dayLabel = (x: string) => { if (!x || x === 'pre') return '출발 전'; const i = trip.start ? Math.round((Date.parse(x) - Date.parse(trip.start)) / 864e5) + 1 : 0; return `${i > 0 && tripDays.includes(x) ? `${i}일차 ` : ''}${md(x)} (${weekday(x)})` }
-  const ctx: Ctx = { tripId: trip.id, me, people, curs, days, today, dayLabel }
+  // 날짜 탭: 여행 날짜 + 지출이 있는 날(출발 전 포함). 개인·공용을 바꿔도 탭이 안 움직이게 모든 지출 기준
+  const dayTabs = [...new Set([...tripDays, ...d.expenses.map(e => e.day || 'pre')])].sort((a, b) => a === 'pre' ? -1 : b === 'pre' ? 1 : a.localeCompare(b))
+  const day = dayTabs.includes(dayPick) ? dayPick : ''
+  const ctx: Ctx = { tripId: trip.id, me, people, curs, days, today: day || today, dayLabel }
   const rate = d.rate?.value ?? trip.rate
 
   const run = async (ops: Op[], msg: string, undo?: () => void) => {
@@ -51,7 +55,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
       if (p.queued) return form('연결 안 됨 — 사진만 붙였어요. 금액을 넣어 저장하세요')
       let r; try { r = await readReceipt(trip.id, p.data) } catch (e) { return form(receiptError(e)) }
       if (!r.isReceipt) return form('영수증 사진이 아닌 것 같아요. 직접 넣어주세요')
-      const base = { title: r.title || '영수증', amount: r.amount, cur: curs.includes(r.cur) ? r.cur : curs[0], day: days.includes(r.day) ? r.day : today, cat: CATS.includes(r.cat) ? r.cat : '기타', items: r.items.length ? r.items : null, rcTotal: r.amount || null, autoSum: true, rcNote: r.note || null }
+      const base = { title: r.title || '영수증', amount: r.amount, cur: curs.includes(r.cur) ? r.cur : curs[0], day: days.includes(r.day) ? r.day : day || today, cat: CATS.includes(r.cat) ? r.cat : '기타', items: r.items.length ? r.items : null, rcTotal: r.amount || null, autoSum: true, rcNote: r.note || null }
       if (!(r.amount > 0)) return form('합계를 못 읽었어요. 금액을 넣어주세요', base)
       if (rcMismatch(r.items, r.amount) !== null) return form('품목 합과 합계가 많이 달라요. 확인하고 저장해 주세요', base)
       const id = newId()
@@ -63,8 +67,8 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   }
 
   const shared = d.expenses.filter(isShared)
-  const list = d.expenses.filter(e => scope === 'all' || (scope === 'shared') === isShared(e)).sort((a, b) => (b.day || '').localeCompare(a.day || '') || (b.ts || 0) - (a.ts || 0))
-  const groups = [...new Set(list.map(e => e.day || ''))].map(day => ({ day, items: list.filter(e => (e.day || '') === day) }))
+  const list = d.expenses.filter(e => (scope === 'all' || (scope === 'shared') === isShared(e)) && (!day || (e.day || 'pre') === day)).sort((a, b) => (b.day || '').localeCompare(a.day || '') || (b.ts || 0) - (a.ts || 0))
+  const groups = [...new Set(list.map(e => e.day || 'pre'))].map(g => ({ day: g, items: list.filter(e => (e.day || 'pre') === g) }))
   const total = (arr: Expense[], cur: string) => arr.filter(e => e.cur === cur).reduce((a, e) => a + e.amount, 0)
   const pair = (f: (cur: string) => number) => usedCurs.map(c => [c, f(c)] as const).filter(x => x[1]).map(([c, v]) => fmt(v, c)).join(' + ') || fmt(0, 'KRW')
   /** 원으로 합치기. 환율을 모르는 통화가 섞이면 null */
@@ -81,7 +85,8 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 
   return <>
     {me !== null && <div className="seg">{([['mine', '개인'], ['shared', '공용'], ['all', '전체']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={scope === k} onClick={() => setScope(k)}>{l}</button>)}</div>}
-    {!list.length && <div className="card empty">{scope === 'mine' ? '내 지출이 아직 없어요. 아래 [내 지출]로 넣으면 나만 보여요.' : '공용 지출이 아직 없어요. 아래 [공용 지출]로 넣으면 같이 나눠 계산돼요.'}</div>}
+    {dayTabs.length > 1 && <div className="chips scroll">{['', ...dayTabs].map(x => <button key={x} type="button" className="chip" aria-pressed={day === x} onClick={() => setDay(x)}>{x ? dayLabel(x) : '모든 날짜'}</button>)}</div>}
+    {!list.length && <div className="card empty">{day ? `${dayLabel(day)}에는 ${scope === 'mine' ? '내 ' : scope === 'shared' ? '공용 ' : ''}지출이 없어요.` : scope === 'mine' ? '내 지출이 아직 없어요. 아래 [내 지출]로 넣으면 나만 보여요.' : '공용 지출이 아직 없어요. 아래 [공용 지출]로 넣으면 같이 나눠 계산돼요.'}</div>}
     {groups.map(g => <section key={g.day}>
       <div className="xday"><h3>{dayLabel(g.day)}</h3><span>{pair(c => total(g.items, c))}</span></div>
       <div className="card xlist">{g.items.map(e => <Row key={e.id} e={e} me={me} n={n} name={name} onOpen={() => setOpen({ k: 'exp', item: e })}
@@ -90,7 +95,7 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
 
     <h2 className="sec-h">정산</h2>
     <div className="card xbal">
-      <div className="label">지금 잔액</div>
+      <div className="label">지금 잔액{day && ' (모든 날짜 기준)'}</div>
       {!shared.length ? <b className="muted">아직 공용 지출이 없어요</b> : !allFlows.length ? <b className="ok">정산 끝 · 주고받을 돈 없음</b> : <>
         {mine.map((f, i) => { const recv = f.to === me; return <div key={i} className="row"><div>{name(recv ? f.from : f.to)}에게 {recv ? '받을 돈' : '줄 돈'}<b className={'xbig ' + (recv ? 'ok' : 'owe')}>{fmt(f.amount, f.cur)}</b></div><button type="button" className="btn primary" onClick={() => setOpen({ k: 'settle', f })}>{recv ? '받았어' : '보냈어'}</button></div> })}
         {others.map((f, i) => <div key={i} className="row"><div className="muted">{name(f.from)} → {name(f.to)} <b>{fmt(f.amount, f.cur)}</b></div><button type="button" className="btn sm" onClick={() => setOpen({ k: 'settle', f })}>정산됨</button></div>)}
