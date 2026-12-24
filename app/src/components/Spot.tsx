@@ -18,3 +18,8 @@ export function Note({ text }: { text: string }) {
 
 /** 다른 여행에서 가져온 정보가 언제 것인지. 가격·영업시간은 바뀔 수 있어서 보여 줌 */
 export function AsOf({ at }: { at?: string }) { return at ? <span className="tag">{`${+at.slice(0, 4)}년 ${+at.slice(5, 7)}월 정보`}</span> : null }
+
+const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></svg>
+export function EditBtn({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="edit-btn" aria-label="수정" onClick={e => { e.stopPropagation(); onClick() }}><PenIcon /></button>
+}

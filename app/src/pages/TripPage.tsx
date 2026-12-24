@@ -7,7 +7,7 @@ import { TripSheet } from '../components/TripForm'
 import { JoinAsk, JoinBar } from '../components/Joins'
 import { LibrarySheet } from '../components/Library'
 import type { LibCol } from '../library'
-import { AsOf, Note, SpotLinks } from '../components/Spot'
+import { AsOf, EditBtn, Note, SpotLinks } from '../components/Spot'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
@@ -27,7 +27,6 @@ function rangeDays(a: string, b: string) {
   for (let t = Date.parse(a + 'T00:00:00Z'); out.length < 60; t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); out.push(d); if (d >= end) break }
   return out
 }
-const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></svg>
 
 /* 여행을 바꾸면 화면 상태(고른 날짜·지역 등)를 새로 시작 */
 export default function TripRoute(p: { user: User; onLogout: () => void }) { const { tripId = '' } = useParams(); return <TripPage key={tripId} {...p} /> }
@@ -51,7 +50,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
   const [placeArea, setPlaceArea] = useState('전체')
-  const [lib, setLib] = useState<LibCol | null>(null)   // [지난 여행에서 가져오기]
+  const [lib, setLib] = useState<LibCol | null>(null)   // [모아보기에서 가져오기]
   const closeLib = useCallback(() => setLib(null), [])
   const [areaEdit, setAreaEdit] = useState<'food' | 'places' | null>(null)
   const closeAreas = useCallback(() => setAreaEdit(null), [])
@@ -114,7 +113,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
       {addBar && <div className={'addbar' + (addBar[0] !== 'plan' && !isDemo(tripId) ? ' two' : '')}>
-        {addBar[0] !== 'plan' && !isDemo(tripId) && <button type="button" className="btn" onClick={() => setLib(addBar[0] as 'food' | 'places')}>+ 지난 여행에서</button>}
+        {addBar[0] !== 'plan' && !isDemo(tripId) && <button type="button" className="btn" onClick={() => setLib(addBar[0] as 'food' | 'places')}>+ 모아보기에서</button>}
         <button className="btn primary" onClick={() => setEdit({ col: addBar[0] as ColName, id: null })}>+ {addBar[1]}</button></div>}
       <nav className="tabs">
         {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
@@ -137,9 +136,6 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   )
 }
 
-function EditBtn({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="edit-btn" aria-label="수정" onClick={e => { e.stopPropagation(); onClick() }}><PenIcon /></button>
-}
 
 /* ---------- 일정 ---------- */
 function PlanView({ plan, days, day, setDay, start, onEdit, onReorder }: {

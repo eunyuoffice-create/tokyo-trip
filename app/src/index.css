@@ -400,3 +400,5 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .lib-it .more { justify-self: start; }
 .lib-memo { min-width: 0; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .lib-memo .cl input, .lib-memo > .hint.right { display: none; }
+.can-edit .lib-h { padding-right: 34px; }
+.lib-hint { padding: 9px 12px; border-radius: 10px; background: var(--chip); color: var(--fg); }

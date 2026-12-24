@@ -8,6 +8,7 @@
 //                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
 //   joins/<tripId>:<userId>  { at }                 참가 신청 (수락·거절하면 지움)
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
+//   t:my-<userId>:<food|places|memos>   모아보기에 직접 쓴 것 (여행에 안 속함, 쓴 사람만 봄). 클라이언트는 tripId 'my' 로 부름
 //   images/<id>         사진 (모든 여행 공용, id 는 무작위)
 //
 // 여행 안에서 '나'(me)는 trip.members 안의 순서 번호. 지출의 payer/parts/owner, 메모의 owner 가 이 번호라서
@@ -241,12 +242,12 @@ export default async function handler(req, res) {
     if (action === 'library') {
       const seen = (await db.all('trips')).filter(r => !r.data.deleted && (isAdmin || isIn(r.data, userId)));
       const v = 'c' + createHash('sha256').update(JSON.stringify(seen.map(r => [r.id, r.data.title, r.data.city, r.data.country, r.data.start]))).digest('hex').slice(0, 12)
-        + await db.version(seen.flatMap(r => ['food', 'places', 'memos'].map(c => tcol(r.id, c))));
+        + await db.version(seen.flatMap(r => ['food', 'places', 'memos'].map(c => tcol(r.id, c))).concat(['food', 'places', 'memos'].map(c => tcol('my-' + userId, c))));
       if (body.v && body.v === v) return ok(res, { unchanged: true, v });
       const info = x => x.data.cat === 'info' && ownerOf(x.data) === null && !['flight', 'hotel'].includes(x.data.type) && x.data.kind !== 'move' && x.id !== 'note-move';
-      const rows = async col => (await Promise.all(seen.map(async r => (await db.all(tcol(r.id, col))).filter(x => col !== 'memos' || info(x)).map(x => { const { by: _by, ...d } = x.data; return { ...d, id: x.id, trip: r.id }; })))).flat();
+      const rows = async col => (await Promise.all([...seen.map(r => [r.id, r.id]), ['my', 'my-' + userId]].map(async ([id, at]) => (await db.all(tcol(at, col))).filter(x => col !== 'memos' || info(x)).map(x => { const { by: _by, ...d } = x.data; return { ...d, id: x.id, trip: id }; })))).flat();
       const [food, places, memos] = await Promise.all([rows('food'), rows('places'), rows('memos')]);
-      return ok(res, { v, food, places, memos, trips: seen.map(r => ({ id: r.id, title: r.data.title || '', city: r.data.city || '', country: r.data.country || '', start: r.data.start || '' })) });
+      return ok(res, { v, food, places, memos, trips: [...seen.map(r => ({ id: r.id, title: r.data.title || '', city: r.data.city || '', country: r.data.country || '', start: r.data.start || '' })), { id: 'my', title: '직접 등록', city: '', country: '', start: '' }] });
     }
 
     if (action === 'account') {
@@ -325,8 +326,9 @@ export default async function handler(req, res) {
     }
 
     // ---- 여행 단위 ----
-    const tripId = String(body.tripId || '');
-    const trip = await liveTrip(db, tripId);
+    const own = body.tripId === 'my' && action === 'write';   // 모아보기에 직접 쓰기: 내 것만
+    const tripId = own ? 'my-' + userId : String(body.tripId || '');
+    const trip = own ? { members: [userId] } : await liveTrip(db, tripId);
     if (!trip) return fail(res, 404, 'no_trip');
     const idx = isIn(trip, userId) ? trip.members.indexOf(userId) : -1;
     if (action === 'join') {
@@ -387,6 +389,7 @@ export default async function handler(req, res) {
       const ops = Array.isArray(body.ops) ? body.ops : [];
       if (!ops.length || ops.length > 50) return fail(res, 400, 'bad ops');
       for (const op of ops) if (!(TRIP_COLS.has(op.col) || op.col === 'images') || !ID_RE.test(String(op.id || '')) || !['set', 'update', 'delete'].includes(op.op)) return fail(res, 400, 'bad op');
+      if (own && ops.some(op => !['food', 'places', 'memos', 'images'].includes(op.col))) return fail(res, 400, 'bad op');
       for (const op of ops) if (op.col === 'images' && op.data && typeof op.data.data === 'string' && op.data.data.length > 600000) return fail(res, 413, '사진이 너무 커요');
       const by = me === null ? 'u:' + userId : me;
       for (const op of ops) {

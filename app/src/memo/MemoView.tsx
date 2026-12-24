@@ -63,7 +63,7 @@ export default function MemoView({ tripId, d, me, people, out, write, onLibrary 
       </details>
     })}
     {!memos.filter(m => !isTripDoc(m)).length && <div className="card empty">아래 [내 메모] [공용 메모] [정보]로 써요.</div>}
-    {onLibrary && <button type="button" className="addlink" onClick={onLibrary}>+ 지난 여행에서 정보 가져오기</button>}
+    {onLibrary && <button type="button" className="addlink" onClick={onLibrary}>+ 모아보기에서 정보 가져오기</button>}
     <div className="addbar three">
       {me !== null && <button className="btn" onClick={() => setEd({ kind: 'memo', memo: null, owner: me })}>+ 내 메모</button>}
       <button className="btn" onClick={() => setEd({ kind: 'memo', memo: null, owner: null })}>+ 공용 메모</button>

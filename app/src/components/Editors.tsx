@@ -16,9 +16,13 @@ function compact<T extends Record<string, unknown>>(o: T): Partial<T> {
 const nextOrder = (list: { order?: number }[]) => (list.length ? Math.max(...list.map(x => x.order || 0)) : 0) + 1000
 const req = <span className="req" aria-label="필수">*</span>
 
-function Footer({ isNew, onDelete }: { isNew: boolean; onDelete: () => void }) {
+/** 모아보기에서 연 편집 시트. mine = 여행에 안 속한 내 것(도시를 직접 정하고 지울 수 있음), hint = 여행에 있는 것을 고칠 때 안내 */
+export type LibEdit = { mine: boolean; hint?: string; city?: string; cities: string[]; areas: (city: string) => string[] }
+const LIB_HINT = '켜 두면 모아보기에 모여서 다음 여행에도 쓸 수 있어요. 끄면 이 여행에서만 보여요.'
+
+function Footer({ isNew, onDelete }: { isNew: boolean; onDelete?: () => void }) {
   return <div className="actions">
-    {!isNew && <ArmButton label="삭제" armedLabel="한 번 더 누르면 삭제" onConfirm={onDelete} />}
+    {!isNew && onDelete && <ArmButton label="삭제" armedLabel="한 번 더 누르면 삭제" onConfirm={onDelete} />}
     <button type="submit" form="ed-form" className="btn primary grow">{isNew ? '저장' : '수정 저장'}</button>
   </div>
 }
@@ -100,28 +104,31 @@ export function AreasEditor({ col, areas, food, places, onSave, onClose }: { col
 }
 
 /* ---------- 맛집 ---------- */
-export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose }: {
+export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, lib }: { lib?: LibEdit
   item: Food | null; areas: string[]; food: Food[]; defaultArea: string; onSave: Save; onClose: () => void
 }) {
   const toast = useToast()
   const [f, setF] = useState(() => ({
     n: item?.n || '', a: item?.a || defaultArea, t: item?.t || '', k: item?.k || '', pr: item?.pr || '', h: item?.h || '', closed: item?.closed || '',
-    s: item?.s ? String(item.s) : '', note: item?.note || '', tag: item?.tag || '', q: item?.q || '',
+    s: item?.s ? String(item.s) : '', note: item?.note || '', tag: item?.tag || '', q: item?.q || '', reg: !item?.nolib, city: item?.city || lib?.city || '',
     links: (item?.links?.length ? item.links : item?.link ? [{ l: '링크', u: item.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!f.n.trim()) { toast('가게 이름을 넣어주세요'); return }
+    if (lib?.mine && !f.city.trim()) { toast('도시를 정해 주세요'); return }
     const data = compact({ n: f.n.trim(), a: f.a.trim() || '기타', t: f.t, k: f.k.trim(), pr: f.pr.trim(), h: f.h.trim(), closed: f.closed.trim(),
-      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food),
-      city: item?.city, asOf: item && [item.h, item.closed, item.pr].map(x => x || '').join() === [f.h, f.closed, f.pr].map(x => x.trim()).join() ? item.asOf : undefined })   // 가격·영업시간을 고치면 '언제 정보' 표시는 뗌
+      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food), nolib: !f.reg,
+      city: lib?.mine ? f.city.trim() : item?.city, asOf: item && [item.h, item.closed, item.pr].map(x => x || '').join() === [f.h, f.closed, f.pr].map(x => x.trim()).join() ? item.asOf : undefined })   // 가격·영업시간을 고치면 '언제 정보' 표시는 뗌
     onSave([{ op: 'set', col: 'food', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
-  return <Sheet title={item ? '맛집 수정' : '맛집 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'food', id: item!.id }], '삭제했어요')} />}>
+  return <Sheet title={item ? '맛집 수정' : '맛집 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={lib && !lib.mine ? undefined : () => onSave([{ op: 'delete', col: 'food', id: item!.id }], '삭제했어요')} />}>
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
+      {lib?.hint && <p className="hint lib-hint">{lib.hint}</p>}
       <Field label={<>가게 이름 {req}</>}><Text value={f.n} onChange={v => up({ n: v })} placeholder="예: 규카츠 이로하" autoFocus={!item} /></Field>
-      <Field label="지역"><Chips options={areas} value={f.a} onChange={v => up({ a: v })} free="직접 입력 (예: 신주쿠)" /></Field>
+      {lib?.mine && <Field label={<>도시 {req}</>}><Chips options={lib.cities} value={f.city} onChange={v => up({ city: v })} free="직접 입력 (예: 오사카)" /></Field>}
+      <Field label="지역"><Chips options={lib ? lib.areas(f.city) : areas} value={f.a} onChange={v => up({ a: v })} free="직접 입력 (예: 신주쿠)" /></Field>
       <Field label="분류"><Chips options={['음식', '카페']} labels={{ 카페: '카페 · 간식' }} value={f.t} onChange={v => up({ t: v })} /></Field>
       <div className="row2">
         <Field label="종류"><Text value={f.k} onChange={v => up({ k: v })} placeholder="라멘, 타르트" /></Field>
@@ -136,33 +143,37 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose }: 
       <Field label="라벨 (이름 옆 작은 표시)"><Text value={f.tag} onChange={v => up({ tag: v })} placeholder="예: 트위터 추천" /></Field>
       <Field label="구글맵 검색어" hint="현지어로 넣으면 정확해요"><Text value={f.q} onChange={v => up({ q: v })} placeholder="예: 牛かつ いろは 池袋" /></Field>
       <Field label="링크 버튼"><LinksEditor value={f.links} onChange={v => up({ links: v })} /></Field>
+      {!lib?.mine && <><Toggle label="모아보기에 등록" value={f.reg} onChange={v => up({ reg: v })} /><p className="hint">{LIB_HINT}</p></>}
     </form>
   </Sheet>
 }
 
 /* ---------- 갈 곳 ---------- */
-export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, onClose }: {
+export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, onClose, lib }: { lib?: LibEdit
   item: Place | null; groups: string[]; areas: string[]; places: Place[]; defaultArea: string; onSave: Save; onClose: () => void
 }) {
   const toast = useToast()
   const [f, setF] = useState(() => ({
     n: item?.n || '', g: item?.g || '그 외', area: item?.area || defaultArea, k: item?.k || '', h: item?.h || '', res: item?.res || '',
-    loc: item?.loc || '', tag: item?.tag || '', q: item?.q || '', u: !!item?.u,
+    loc: item?.loc || '', tag: item?.tag || '', q: item?.q || '', u: !!item?.u, reg: !item?.nolib, city: item?.city || lib?.city || '',
     links: (item?.links?.length ? item.links : item?.link ? [{ l: '링크', u: item.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!f.n.trim()) { toast('이름을 넣어주세요'); return }
+    if (lib?.mine && !f.city.trim()) { toast('도시를 정해 주세요'); return }
     const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
-      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places),
-      city: item?.city, asOf: item && (item.h || '') === f.h.trim() ? item.asOf : undefined })
+      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places), nolib: !f.reg,
+      city: lib?.mine ? f.city.trim() : item?.city, asOf: item && (item.h || '') === f.h.trim() ? item.asOf : undefined })
     onSave([{ op: 'set', col: 'places', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
-  return <Sheet title={item ? '장소 수정' : '장소 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'places', id: item!.id }], '삭제했어요')} />}>
+  return <Sheet title={item ? '장소 수정' : '장소 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={lib && !lib.mine ? undefined : () => onSave([{ op: 'delete', col: 'places', id: item!.id }], '삭제했어요')} />}>
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
+      {lib?.hint && <p className="hint lib-hint">{lib.hint}</p>}
       <Field label={<>이름 {req}</>}><Text value={f.n} onChange={v => up({ n: v })} placeholder="예: 치이카와 파크" autoFocus={!item} /></Field>
-      <Field label="지역"><Chips options={areas} value={f.area} onChange={v => up({ area: v })} free="직접 입력 (예: 신주쿠)" /></Field>
+      {lib?.mine && <Field label={<>도시 {req}</>}><Chips options={lib.cities} value={f.city} onChange={v => up({ city: v })} free="직접 입력 (예: 오사카)" /></Field>}
+      <Field label="지역"><Chips options={lib ? lib.areas(f.city) : areas} value={f.area} onChange={v => up({ area: v })} free="직접 입력 (예: 신주쿠)" /></Field>
       <Field label="묶음 (목록의 작은 제목)"><Chips options={groups} value={f.g} onChange={v => up({ g: v })} free="직접 입력 (예: 해리포터)" /></Field>
       <Field label="종류·한 줄 설명"><Text value={f.k} onChange={v => up({ k: v })} placeholder="예: 전시 + 쇼핑" /></Field>
       <Field label="영업시간"><Text value={f.h} onChange={v => up({ h: v })} placeholder="예: 10:00~19:00 · 무휴" /></Field>
@@ -172,6 +183,7 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
       <Field label="구글맵 검색어"><Text value={f.q} onChange={v => up({ q: v })} placeholder="예: ちいかわパーク サンシャインシティ" /></Field>
       <Field label="링크 버튼"><LinksEditor value={f.links} onChange={v => up({ links: v })} /></Field>
       <Toggle label="영업 확인 필요 표시" value={f.u} onChange={v => up({ u: v })} />
+      {!lib?.mine && <><Toggle label="모아보기에 등록" value={f.reg} onChange={v => up({ reg: v })} /><p className="hint">{LIB_HINT}</p></>}
     </form>
   </Sheet>
 }

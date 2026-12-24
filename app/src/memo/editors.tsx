@@ -4,12 +4,12 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy, s
 import { CSS } from '@dnd-kit/utilities'
 import type { ReactNode } from 'react'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
-import { Area, Field, ImagesEditor, LinksEditor, Text, cleanLinks } from '../components/fields'
+import { Area, Chips, Field, ImagesEditor, LinksEditor, Text, Toggle, cleanLinks } from '../components/fields'
 import { Img, pickImages } from '../images'
 import type { Op } from '../outbox'
 import type { Block, Hotel, Leg, Link, Memo, MemoItem } from '../useList'
 import { newId } from '../useTrip'
-import { CheckBox, ownerOf } from './cards'
+import { CheckBox, isTripDoc, ownerOf } from './cards'
 import { infoDocOf } from './doc'
 import { FormatHelp } from './format'
 
@@ -127,12 +127,14 @@ function OneImage({ tripId, value, onChange }: { tripId: string; value: string; 
     : <button type="button" className="addlink" onClick={async () => { const ids = await pickImages(tripId, 1); if (ids[0]) onChange(ids[0]) }}>+ 사진 (1장)</button>
 }
 
-export function InfoEditor({ tripId, memo, type: newType, onSave, onClose }: { tripId: string; memo: Memo | null; type: 'doc' | 'flight' | 'hotel' | 'move'; onSave: Save; onClose: () => void }) {
+/** lib: 모아보기에서 연 것. mine 이면 나라를 직접 정하고 지울 수 있음 */
+export function InfoEditor({ tripId, memo, type: newType, onSave, onClose, lib }: { lib?: { mine: boolean; hint?: string; country?: string; countries: string[] }; tripId: string; memo: Memo | null; type: 'doc' | 'flight' | 'hotel' | 'move'; onSave: Save; onClose: () => void }) {
   const toast = useToast(); const isNew = !memo
   const base = memo ? infoDocOf(memo) : null
   const type = (base?.type as 'doc' | 'flight' | 'hotel') || (newType === 'move' ? 'doc' : newType)
   const [title, setTitle] = useState(base?.title || ''); const [tag, setTag] = useState(base?.tag || '')
   const [cover, setCover] = useState(base?.cover || ''); const [body, setBody] = useState(base?.body || ''); const [links, setLinks] = useState<Link[]>(base?.links || [])
+  const [reg, setReg] = useState(!memo?.nolib), [country, setCountry] = useState(memo?.country || lib?.country || '')
   const [legs, setLegs] = useState<Leg[]>(base?.legs?.length ? base.legs.map(x => ({ ...x })) : [{}])
   const [hotel, setHotel] = useState<Hotel>({ ...(base?.hotel || {}) })
   const [blocks, setBlocks] = useState<Block[]>(() => {
@@ -146,27 +148,33 @@ export function InfoEditor({ tripId, memo, type: newType, onSave, onClose }: { t
     }
     return bs.length ? bs : [emptySec()]
   })
+  const canReg = type === 'doc' && newType !== 'move' && !(memo && isTripDoc(memo)) && !lib?.mine   // 항공·숙소·이동은 원래 모아보기에 안 나옴
   const setB = (id: string, p: Partial<EB>) => setBlocks(bs => bs.map(b => b.id === id ? { ...b, ...p } as Block : b))
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!title.trim()) { toast('타이틀은 꼭 넣어주세요'); return }
+    if (lib?.mine && !country.trim()) { toast('나라를 정해 주세요'); return }
     const data: Partial<Memo> = { cat: 'info', owner: null, type, title: title.trim(), tag: tag.trim(), cover: type === 'doc' ? '' : cover, body: type === 'doc' ? '' : body, links: type === 'doc' ? [] : cleanLinks(links), items: [], images: [] }
     if (type === 'doc') data.blocks = blocks.map(b => b.k === 'sec' ? { ...b, title: (b.title || '').trim(), links: cleanLinks(b.links || []) } : { ...b, title: (b.title || '').trim(), desc: (b.desc || '').trim(), link: b.link?.u ? cleanLinks([b.link])[0] || null : null })
     if (type === 'flight') data.legs = legs.map(x => ({ ...x, no: (x.no || '').toUpperCase(), f: (x.f || '').toUpperCase(), t: (x.t || '').toUpperCase() })).filter(x => x.f || x.t || x.no)
     if (type === 'hotel') data.hotel = { ...hotel, hv: 2 }
     if (newType === 'move' || memo?.kind === 'move') data.kind = 'move'
+    if (canReg) data.nolib = !reg
+    if (lib?.mine) data.country = country.trim()
     onClose()
     if (isNew) { const now = Date.now(); await onSave([{ op: 'set', col: 'memos', id: newId(), data: { ...data, ts: now, order: now } }], '저장했어요') }
     else await onSave([{ op: 'update', col: 'memos', id: memo!.id, data }], '저장했어요')
   }
-  const head = { doc: newType === 'move' ? '이동' : '글쓰기', flight: '항공편', hotel: '숙소' }[type]
+  const head = { doc: lib ? '정보' : newType === 'move' ? '이동' : '글쓰기', flight: '항공편', hotel: '숙소' }[type]
   const hf = (k: keyof Hotel, label: string, ph: string) => <Field label={label}><Text value={String(hotel[k] || '')} onChange={v => setHotel(h => ({ ...h, [k]: v }))} placeholder={ph} /></Field>
   return <Sheet title={head + (isNew ? ' 추가' : ' 수정')} onClose={onClose} footer={<div className="actions">
-    {!isNew && <ArmButton label="삭제" armedLabel="한 번 더 누르면 삭제" onConfirm={() => { onClose(); onSave([{ op: 'delete', col: 'memos', id: memo!.id }], '삭제했어요') }} />}
+    {!isNew && !(lib && !lib.mine) && <ArmButton label="삭제" armedLabel="한 번 더 누르면 삭제" onConfirm={() => { onClose(); onSave([{ op: 'delete', col: 'memos', id: memo!.id }], '삭제했어요') }} />}
     <button type="submit" form="info-form" className="btn primary grow">저장</button>
   </div>}>
     <form id="info-form" className="ed" onSubmit={submit} autoComplete="off">
+      {lib?.hint && <p className="hint lib-hint">{lib.hint}</p>}
       <Field label={<>타이틀 <span className="req">*</span></>}><Text value={title} onChange={setTitle} placeholder="타이틀" autoFocus={isNew} /></Field>
+      {lib?.mine && <Field label={<>나라 <span className="req">*</span></>}><Chips options={lib.countries} value={country} onChange={setCountry} free="직접 입력 (예: 일본)" /></Field>}
       <Field label="라벨 (제목 옆 작은 표시)"><Text value={tag} onChange={setTag} placeholder="예: 대한항공, 10/26" /></Field>
       {type !== 'doc' && <Field label="타이틀 이미지 (1장)"><OneImage tripId={tripId} value={cover} onChange={setCover} /></Field>}
       {type === 'doc' && <Field label="단락 · 체크 항목 (순서대로 쌓여요)">
@@ -207,6 +215,7 @@ export function InfoEditor({ tripId, memo, type: newType, onSave, onClose }: { t
       </>}
       {type !== 'doc' && <><Field label="메모"><Area value={body} onChange={setBody} min={88} placeholder={type === 'flight' ? '예약번호 안내, 전자신고 링크 등' : ''} /><FormatHelp /></Field>
         <Field label="링크"><LinksEditor value={links} onChange={setLinks} /></Field></>}
+      {canReg && <><Toggle label="모아보기에 등록" value={reg} onChange={setReg} /><p className="hint">켜 두면 모아보기에 모여서 다음 여행에도 쓸 수 있어요. 끄면 이 여행에서만 보여요.</p></>}
     </form>
   </Sheet>
 }
