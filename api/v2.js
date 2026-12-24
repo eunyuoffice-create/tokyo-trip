@@ -22,6 +22,7 @@
 //   signup    {tripId, name, pin}           → { token, user }   초대 링크로 온 새 사람: 계정 만들고 바로 참가 신청
 //   join      (token) {tripId}              → 참가 신청.  joinReply (token) {tripId, userId, ok} → 수락·거절 (관리자·만든 사람·members 권한)
 //   me        (token)                       → { user, trips:[요약] }
+//   library   (token) {v?}                  → { v, trips, food, places } | { unchanged }   모아보기: 내가 볼 수 있는 여행들의 맛집·갈 곳 전부
 //   account   (token) {pin, name?, newPin?}  → { user }   내 닉네임·비밀번호 바꾸기. pin = 지금 비밀번호
 //   content   (token) {tripId, v?}          → { trip, me, v, plan, food, places, meta } | { unchanged }
 //   list      (token) {tripId, v?}          → { me, v, expenses, transfers, memos, meta } | { unchanged }
@@ -234,6 +235,17 @@ export default async function handler(req, res) {
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
       return ok(res, { user: pubUser(userId, user), trips, asking, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,   // 전체 이름 목록은 관리자만 (멤버 추가를 허락받은 사람에게도 안 줌)
         deletedTrips: isAdmin ? all.filter(r => r.data.deleted).sort((a, b) => b.data.deleted - a.data.deleted).map(r => pubTrip(r.id, r.data, users)) : undefined });
+    }
+
+    // 모아보기: 볼 수 있는 여행은 me 와 같은 규칙 (멤버인 여행, 관리자는 전부. 지운 여행 제외)
+    if (action === 'library') {
+      const seen = (await db.all('trips')).filter(r => !r.data.deleted && (isAdmin || isIn(r.data, userId)));
+      const v = 'b' + createHash('sha256').update(JSON.stringify(seen.map(r => [r.id, r.data.title, r.data.city, r.data.country, r.data.start]))).digest('hex').slice(0, 12)
+        + await db.version(seen.flatMap(r => [tcol(r.id, 'food'), tcol(r.id, 'places')]));
+      if (body.v && body.v === v) return ok(res, { unchanged: true, v });
+      const rows = async col => (await Promise.all(seen.map(async r => (await db.all(tcol(r.id, col))).map(x => { const { by: _by, ...d } = x.data; return { ...d, id: x.id, trip: r.id }; })))).flat();
+      const [food, places] = await Promise.all([rows('food'), rows('places')]);
+      return ok(res, { v, food, places, trips: seen.map(r => ({ id: r.id, title: r.data.title || '', city: r.data.city || '', country: r.data.country || '', start: r.data.start || '' })) });
     }
 
     if (action === 'account') {

@@ -5,6 +5,8 @@ import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } fro
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
 import { JoinAsk, JoinBar } from '../components/Joins'
+import { LibrarySheet } from '../components/Library'
+import { AsOf, Note, SpotLinks } from '../components/Spot'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
@@ -15,7 +17,7 @@ import { reorderOps, useTrip } from '../useTrip'
 import { useList } from '../useList'
 import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
-import { dateRange, dday, dirUrl, mapUrl, md, todayLocal, weekday } from '../util'
+import { dateRange, dday, dirUrl, md, todayLocal, weekday } from '../util'
 
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))]
 function rangeDays(a: string, b: string) {
@@ -48,6 +50,8 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
   const [placeArea, setPlaceArea] = useState('전체')
+  const [lib, setLib] = useState<'food' | 'places' | null>(null)   // [지난 여행에서 가져오기]
+  const closeLib = useCallback(() => setLib(null), [])
   const [areaEdit, setAreaEdit] = useState<'food' | 'places' | null>(null)
   const closeAreas = useCallback(() => setAreaEdit(null), [])
 
@@ -108,7 +112,9 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
-      {addBar && <div className="addbar"><button className="btn primary" onClick={() => setEdit({ col: addBar[0] as ColName, id: null })}>+ {addBar[1]}</button></div>}
+      {addBar && <div className={'addbar' + (addBar[0] !== 'plan' && !isDemo(tripId) ? ' two' : '')}>
+        {addBar[0] !== 'plan' && !isDemo(tripId) && <button type="button" className="btn" onClick={() => setLib(addBar[0] as 'food' | 'places')}>+ 지난 여행에서</button>}
+        <button className="btn primary" onClick={() => setEdit({ col: addBar[0] as ColName, id: null })}>+ {addBar[1]}</button></div>}
       <nav className="tabs">
         {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
       </nav>
@@ -117,6 +123,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {menu === 'settings' && <SettingsSheet trip={t} user={user} onEdit={() => { closeMenu(); editTrip() }} onLogout={onLogout} onClose={closeMenu} />}
       {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onDeleted={() => { nav('/', { replace: true }); toast('여행을 지웠어요. 관리에서 되살릴 수 있어요') }} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
+      {lib && <LibrarySheet col={lib} trip={t} list={lib === 'food' ? c.food : c.places} write={write} onClose={closeLib} />}
       {areaEdit && <AreasEditor col={areaEdit} areas={areaEdit === 'food' ? foodAreas : placeAreas} food={c.food} places={c.places} onClose={closeAreas} onSave={(ops, renamed) => {
         setAreaEdit(null); (areaEdit === 'food' ? setArea : setPlaceArea)(a => renamed[a] || a); save(ops, '지역을 고쳤어요')
       }} />}
@@ -220,7 +227,7 @@ function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
           <article className="card spot">
             <EditBtn onClick={() => onEdit(f.id)} />
             <div className="spot-h"><h3>{f.n}{f.tag && <span className="tag">{f.tag}</span>}</h3>{f.s ? <span className="stars">{'★'.repeat(f.s)}</span> : null}</div>
-            <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}</div>
+            <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}<AsOf at={f.asOf} /></div>
             {(f.h || f.closed) && <div className="small">{[f.h, f.closed].filter(Boolean).join(' · ')}</div>}
             {f.note && <Note text={f.note} />}
             <SpotLinks q={f.q} links={f.links} link={f.link} />
@@ -254,7 +261,7 @@ function PlacesView({ places, areas, area, setArea, onAreas, onEdit, onReorder }
             <article className="card spot">
               <EditBtn onClick={() => onEdit(p.id)} />
               <div className="spot-h"><h3>{p.n}{p.tag && <span className="tag">{p.tag}</span>}</h3>{p.res && <span className="pill">{p.res}</span>}</div>
-              <div className="muted small">{[p.area !== g || plain(g) ? p.area : '', p.k].filter(Boolean).join(' · ')}{p.u && <span className="tag warn">영업 확인 필요</span>}</div>
+              <div className="muted small">{[p.area !== g || plain(g) ? p.area : '', p.k].filter(Boolean).join(' · ')}{p.u && <span className="tag warn">영업 확인 필요</span>}<AsOf at={p.asOf} /></div>
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
               <SpotLinks q={p.q} links={p.links} link={p.link} />
@@ -264,18 +271,4 @@ function PlacesView({ places, areas, area, setArea, onAreas, onEdit, onReorder }
       </SortableList>
     </section>
   ))}</>
-}
-
-function SpotLinks({ q, links, link }: { q?: string; links?: { l: string; u: string }[]; link?: string }) {
-  const ls = links?.length ? links : link ? [{ l: '링크', u: link }] : []
-  if (!q && !ls.length) return null
-  return <div className="links">
-    {q && <a className="btn sm" href={mapUrl(q)} target="_blank" rel="noreferrer">지도</a>}
-    {ls.map((l, i) => <a key={i} className="btn sm" href={l.u} target="_blank" rel="noreferrer">{l.l || l.u.replace(/^https?:\/\//, '')}</a>)}
-  </div>
-}
-
-function Note({ text }: { text: string }) {
-  const [open, setOpen] = useState(false)
-  return <p className={'note' + (open ? ' open' : '')} onClick={() => setOpen(!open)}>{text}</p>
 }

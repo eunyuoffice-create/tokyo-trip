@@ -114,7 +114,8 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose }: 
     e.preventDefault()
     if (!f.n.trim()) { toast('가게 이름을 넣어주세요'); return }
     const data = compact({ n: f.n.trim(), a: f.a.trim() || '기타', t: f.t, k: f.k.trim(), pr: f.pr.trim(), h: f.h.trim(), closed: f.closed.trim(),
-      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food) })
+      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food),
+      city: item?.city, asOf: item && [item.h, item.closed, item.pr].map(x => x || '').join() === [f.h, f.closed, f.pr].map(x => x.trim()).join() ? item.asOf : undefined })   // 가격·영업시간을 고치면 '언제 정보' 표시는 뗌
     onSave([{ op: 'set', col: 'food', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
   return <Sheet title={item ? '맛집 수정' : '맛집 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'food', id: item!.id }], '삭제했어요')} />}>
@@ -154,7 +155,8 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
     e.preventDefault()
     if (!f.n.trim()) { toast('이름을 넣어주세요'); return }
     const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
-      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places) })
+      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places),
+      city: item?.city, asOf: item && (item.h || '') === f.h.trim() ? item.asOf : undefined })
     onSave([{ op: 'set', col: 'places', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
   return <Sheet title={item ? '장소 수정' : '장소 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'places', id: item!.id }], '삭제했어요')} />}>

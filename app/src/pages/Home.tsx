@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { allowed, api, ApiError, cache, type Trip, type User } from '../api'
 import { DEMO } from '../demo'
 import { GearIcon, SyncLine } from '../ui'
 import { AccountSheet } from '../components/Account'
+import { LibraryView } from '../components/Library'
 import { dateRange, dday, todayLocal } from '../util'
 
 type Me = { asking?: { id: string; title: string }[]; trips: Trip[]; at: number }
@@ -12,6 +13,7 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
   const [me, setMe] = useState<Me | null>(() => cache.get<Me>('v2_me') || fromContentCache())
   const [err, setErr] = useState<ApiError | null>(null)
 
+  const [params, setParams] = useSearchParams(), lib = params.get('tab') === 'lib'
   const [acct, setAcct] = useState(false)
   const closeAcct = useCallback(() => setAcct(false), [])
 
@@ -38,6 +40,8 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
       </header>
       <SyncLine err={err} at={me?.at} />
       {acct && <AccountSheet user={user} onSaved={() => { closeAcct(); load() }} onLogout={onLogout} onClose={closeAcct} />}
+      <div className="seg"><button type="button" aria-pressed={!lib} onClick={() => setParams({}, { replace: true })}>여행</button><button type="button" aria-pressed={lib} onClick={() => setParams({ tab: 'lib' }, { replace: true })}>모아보기</button></div>
+      {lib ? <LibraryView trips={trips} /> : <>
       {!me && !err && <p className="muted">불러오는 중…</p>}
       {allowed(user, 'create') && <Link className="btn primary new-trip" to="/admin?new=1">+ 새 여행 만들기</Link>}
       {me?.asking?.map(a => <Link key={a.id} to={`/t/${a.id}`} className="card row asking"><span><b>{a.title}</b><small className="muted">참가 신청을 보냈어요. 수락을 기다리는 중</small></span></Link>)}
@@ -51,6 +55,7 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
           <div className="trip-members">일정·맛집·메모·정산이 어떻게 보이는지 눌러 보세요. 고쳐도 저장되지 않아요.</div>
         </Link>
       </section>
+      </>}
     </div>
   )
 }

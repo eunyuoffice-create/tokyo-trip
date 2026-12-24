@@ -18,8 +18,9 @@ export type PlanItem = {
   id: string; day: string; t?: string; ts?: string; p?: string; title?: string; pills?: string[]; big?: boolean
   d?: DItem[]; r?: Route | Route[]; links?: Link[]; images?: string[]; order?: number
 }
-export type Food = { id: string; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; link?: string; links?: Link[]; order?: number }
-export type Place = { id: string; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
+// city·asOf: 다른 여행에서 가져온 것. city = 이 여행과 다른 도시일 때 원래 도시, asOf = 언제 정보인지 (YYYY-MM)
+export type Food = { id: string; city?: string; asOf?: string; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; link?: string; links?: Link[]; order?: number }
+export type Place = { id: string; city?: string; asOf?: string; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
 export type ColName = 'plan' | 'food' | 'places'
 export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; areas?: string[]; placeAreas?: string[]; at: number }   // 지역 탭의 순서·빈 지역: 맛집 meta/areas, 갈 곳 meta/placeAreas
 
