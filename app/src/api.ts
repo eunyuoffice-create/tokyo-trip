@@ -1,12 +1,16 @@
 // 서버 호출 + 로그인 토큰 + 오프라인 캐시(localStorage)
 import { isDemo } from './demo'
 
-export type User = { id: string; name: string; admin: boolean }
+export type Can = { create: boolean; edit: boolean; members: boolean }
+export type User = { id: string; name: string; admin: boolean; can?: Can }
 export type Member = { id: string; name: string; out?: boolean }   // out = 여행에서 뺀 사람 (번호 유지용으로 남아 있음)
 export type Trip = {
   id: string; title: string; city: string; country: string; start: string; end: string
-  currency: string; rate: number | null; cover: string; members: Member[]; joined?: boolean
+  currency: string; rate: number | null; cover: string; members: Member[]; joined?: boolean; by?: string
 }
+/** 관리자이거나 관리자가 허락한 일인가 (서버도 같은 규칙으로 다시 확인) */
+export const allowed = (u: User, k: keyof Can) => u.admin || !!u.can?.[k]
+export const tripRights = (u: User, t: Trip) => ({ info: allowed(u, 'edit') || t.by === u.id, people: allowed(u, 'members') })
 export type Link = { l: string; u: string }
 export type DItem = string | { k?: string; l?: string; u?: string }
 export type Route = { f: string; t: string; how?: string; fq?: string; tq?: string; mode?: string; price?: string; url?: string }
@@ -33,11 +37,13 @@ export const cache = store
 export const session = {
   get token() { return store.get<string>('v2_token') },
   get user() { return store.get<User>('v2_user') },
+  // 서버가 알려 준 내 정보(권한)가 바뀌었으면 저장하고 화면에 알림
+  update(user: User) { if (JSON.stringify(user) !== JSON.stringify(store.get('v2_user'))) { store.set('v2_user', user); window.dispatchEvent(new Event('v2-user')) } },
   save(token: string, user: User) { store.set('v2_token', token); store.set('v2_user', user) },
   // 로그아웃·토큰 만료: 다른 사람이 같은 기기로 들어와도 이전 사람의 목록·여행 내용이 안 보이게 v2_ 저장분을 모두 지움
-  // (로그인 화면의 이름 목록 v2_users 와, 아직 못 보낸 수정 v2_outbox_<사람> 은 남김 — 그 사람이 다시 로그인하면 보냄)
+  // (아직 못 보낸 수정 v2_outbox_<사람> 은 남김 — 그 사람이 다시 로그인하면 보냄)
   clear() {
-    try { const ks: string[] = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; if (k.startsWith('v2_') && k !== 'v2_users' && !k.startsWith('v2_outbox_')) ks.push(k) } ks.forEach(k => localStorage.removeItem(k)) } catch { /* */ }
+    try { const ks: string[] = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; if (k.startsWith('v2_') && !k.startsWith('v2_outbox_')) ks.push(k) } ks.forEach(k => localStorage.removeItem(k)) } catch { /* */ }
   },
 }
 
@@ -60,6 +66,7 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
     if (j.error === 'auth' || j.error === 'not_setup') { session.clear(); window.dispatchEvent(new Event('v2-logout')) }
     throw new ApiError(j.error || 'error', j.error, false, j)
   }
+  if ((action === 'me' || action === 'account') && j.user && session.token) session.update(j.user)
   return j as T
 }
 

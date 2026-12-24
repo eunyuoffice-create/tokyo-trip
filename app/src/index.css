@@ -357,3 +357,6 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-bottom: -3px;
 .demo-bar .btn { flex: none; }
 .del-trip { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; justify-items: start; }
 .gone .row + .row { margin-top: 10px; }
+.cans { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.cans .chip { padding: 5px 10px; font-size: 13px; }
+.acct-out { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }

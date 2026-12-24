@@ -3,7 +3,7 @@
 //
 // 저장 구조 (ledger_docs.col / id)
 //   sys/auth            { secret }                      토큰 서명 키 (도쿄 이전 시 settings/trip.secret 을 그대로 써서 기존 비밀번호 유지)
-//   users/<userId>      { name, pinHash, admin }        관리자가 등록. 관리자는 여행 멤버가 아니어도 모든 여행을 보고 고침
+//   users/<userId>      { name, pinHash, admin, can }   관리자가 등록. name = 로그인 닉네임(겹칠 수 없음). can = 관리자가 허락한 권한 { create, edit, members }. 관리자는 여행 멤버가 아니어도 모든 여행을 보고 고침
 //   trips/<tripId>      { title, city, country, start, end, members:[userId], out:[userId], currency, rateManual, cover }
 //                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
@@ -14,20 +14,22 @@
 //
 // actions
 //   ping                                    → { ok, db, envNames }
-//   users                                   → { users:[{id,name}] }          첫 화면(/) 이름 목록. 사이트 입장 비밀번호 쿠키 필요
-//   tripLogin {tripId}                      → { trip:{title,start,end}, users:[{id,name}] }  초대 링크(/t/<id>)의 로그인 화면. 그 여행 멤버만. 공개
+//   start                                   → { ready } | { ready:false, legacy }   첫 화면(/). 계정이 하나도 없을 때(처음 설정)만 사이트 입장 비밀번호 쿠키 필요
+//   tripLogin {tripId}                      → { trip:{title,start,end} }   초대 링크(/t/<id>)의 로그인 화면. 공개라서 사람 이름은 안 줌
 //   bootstrap {sitePw, name, pin}           → 사용자가 하나도 없을 때 첫 관리자 만들기
-//   login     {userId, pin}                 → { token, user }   여러 번 틀리면 'locked' (TRIES)
+//   login     {name, pin}                   → { token, user }   여러 번 틀리면 'locked' (TRIES)
 //   me        (token)                       → { user, trips:[요약] }
+//   account   (token) {pin, name?, newPin?}  → { user }   내 닉네임·비밀번호 바꾸기. pin = 지금 비밀번호
 //   content   (token) {tripId, v?}          → { trip, me, v, plan, food, places, meta } | { unchanged }
 //   list      (token) {tripId, v?}          → { me, v, expenses, transfers, memos, meta } | { unchanged }
 //   write     (token) {tripId, ops:[{op, col, id, data}]}   col: 여행 컬렉션 또는 'images'
 //   rate      (token) {tripId, rate}        → 환율 직접 정하기 (현지 통화 1 = 몇 원). 0 이면 자동
 //   receipt   (token) {tripId, image}       → { receipt, usage }   영수증 읽기.  usage (token) {tripId} → { usage }
-//   admin.createUser  (관리자) {name, pin, admin?}
+//   admin.createUser  (관리자·members 권한) {name, pin, admin?}   admin 은 관리자만
+//   admin.setCan      (관리자) {userId, can:{create,edit,members}}
 //   admin.setPin      (관리자) {userId, pin}
-//   admin.saveTrip    (관리자) {trip:{id?, title, city, country, start, end, members, currency}}   members = 지금 같이 가는 사람. 빠진 사람은 out 으로
-//   admin.deleteTrip  (관리자) {tripId}   → 여행 문서만 지움 (내용은 남김, 실수 복구용)
+//   admin.saveTrip    (관리자·권한 있는 여행자: 새로 만들기 create, 이름·날짜 edit 또는 만든 사람, 사람 members) {trip:{id?, title, city, country, start, end, members, currency}}   members = 지금 같이 가는 사람. 빠진 사람은 out 으로
+//   admin.deleteTrip / restoreTrip (관리자) {tripId}   → 숨김 표시만
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { store, dbEnvNames, hasDbUrl, dbHost } from './_lib/store.js';
 import { readReceipt, usageOf, bumpUsage } from './_lib/receipt.js';
@@ -66,7 +68,11 @@ function readToken(secret, t) {
   return u.slice(2);
 }
 const ownerOf = d => (d && d.owner !== null && d.owner !== undefined && d.owner !== '') ? +d.owner : null;
-const pubUser = (id, u) => ({ id, name: u.name, admin: !!u.admin });
+const CAN = ['create', 'edit', 'members'];
+const canOf = u => Object.fromEntries(CAN.map(k => [k, !!u.admin || !!(u.can && u.can[k])]));
+const pubUser = (id, u) => ({ id, name: u.name, admin: !!u.admin, can: canOf(u) });
+const nick = s => String(s || '').normalize('NFC').trim().toLowerCase();   // 닉네임 비교: 앞뒤 공백·대소문자 무시
+const nameTaken = (users, name) => Object.values(users).some(u => nick(u.name) === nick(name));
 const pinOk = pin => /^\d{4,8}$/.test(String(pin || ''));
 const rateOf = t => ({ value: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, manual: +t.rateManual > 0, date: (t.rateAuto && t.rateAuto.date) || '' });
 /** 여행 하나. 지운 여행(deleted)은 없는 것으로 */
@@ -75,7 +81,7 @@ async function liveTrip(db, id) { const t = KEY_RE.test(id) && await db.get('tri
 const isIn = (t, uid) => (t.members || []).includes(uid) && !(t.out || []).includes(uid);
 function pubTrip(id, t, users) {
   return { id, title: t.title || '', city: t.city || '', country: t.country || '', start: t.start || '', end: t.end || '',
-    currency: t.currency || 'KRW', rate: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, cover: t.cover || '',
+    currency: t.currency || 'KRW', rate: +t.rateManual > 0 ? +t.rateManual : (t.rateAuto && +t.rateAuto.value) || null, cover: t.cover || '', ...(t.by ? { by: t.by } : {}),
     members: (t.members || []).map(uid => ({ id: uid, name: (users[uid] && users[uid].name) || '(삭제됨)', ...((t.out || []).includes(uid) ? { out: true } : {}) })) };
 }
 /* 환율 자동: 현지 통화 1 = 몇 원. 6시간마다, 'list' 때 받아 trips/<id>.rateAuto 에 저장. 실패해도 기존 값 유지 */
@@ -125,22 +131,20 @@ export default async function handler(req, res) {
     }
     const db = await store();
 
-    // 초대 링크로 연 로그인 화면: 여행 이름과 그 여행 멤버만
+    // 초대 링크로 연 로그인 화면: 여행 이름과 날짜만
     if (action === 'tripLogin') {
       const id = String(body.tripId || ''), t = await liveTrip(db, id);
       if (!t) return fail(res, 404, 'no_trip');
-      const p = pubTrip(id, t, await usersMap(db));
-      return ok(res, { trip: { title: p.title, start: p.start, end: p.end }, users: p.members.filter(m => !m.out) });
+      return ok(res, { trip: { title: t.title || '', start: t.start || '', end: t.end || '' } });
     }
 
-    if (['users', 'migrateLegacy', 'bootstrap'].includes(action) && !gateOk(req)) return fail(res, 401, 'gate');
-    if (action === 'users') {
-      const users = await usersMap(db);
-      const list = Object.entries(users).map(([id, u]) => ({ id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    if (action === 'start' && (await db.all('users')).length) return ok(res, { ready: true });
+    if (['start', 'migrateLegacy', 'bootstrap'].includes(action) && !gateOk(req)) return fail(res, 401, 'gate');
+    if (action === 'start') {
       // 아직 아무도 없고 옛 도쿄 데이터가 있으면 '가져오기'를 보여 줄 수 있게 멤버 이름만 알려 줌
       let legacy;
-      if (!list.length) { const t = await db.get('settings', 'trip'); if (t) legacy = (t.people || []).map(p => p.name); }
-      return ok(res, { users: list, legacy });
+      const t = await db.get('settings', 'trip'); if (t) legacy = (t.people || []).map(p => p.name);
+      return ok(res, { ready: false, legacy });
     }
 
     // 옛 도쿄 데이터 → 새 구조 (사용자가 하나도 없을 때 한 번만). 사이트 입장 비밀번호로 확인
@@ -174,9 +178,9 @@ export default async function handler(req, res) {
     if (!secret) return fail(res, 200, 'not_setup');
 
     if (action === 'login') {
-      const id = String(body.userId || '');
-      const u = KEY_RE.test(id) ? await db.get('users', id) : null;
-      if (!u) return fail(res, 200, 'pin');
+      const n = nick(body.name), hit = n && (await db.all('users')).find(r => nick(r.data.name) === n);
+      if (!hit) return fail(res, 200, 'pin');   // 없는 닉네임인지 비밀번호가 틀린 건지 구별해 주지 않음
+      const id = hit.id, u = hit.data;
       for (const [k, ms, max] of TRIES) if (await db.hit('tries', id + ':' + k, ms) > max) return fail(res, 200, 'locked');   // 먼저 세고 나서 확인
       if (hashPin(secret, body.pin) !== u.pinHash) return fail(res, 200, 'pin');
       await clearTries(db, id);
@@ -187,7 +191,7 @@ export default async function handler(req, res) {
     const userId = readToken(secret, body.token);
     const user = userId && await db.get('users', userId);
     if (!user) return fail(res, 200, 'auth');
-    const isAdmin = !!user.admin;
+    const isAdmin = !!user.admin, can = canOf(user);
 
     // 사진 한 장 (id 는 무작위. <img> 로 바로 못 쓰니 data URL 로)
     if (action === 'image') {
@@ -202,18 +206,42 @@ export default async function handler(req, res) {
       const trips = all.filter(r => !r.data.deleted).filter(r => isAdmin || isIn(r.data, userId))
         .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId) }))
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
-      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,
+      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u))
+        : can.members ? Object.entries(users).map(([id, u]) => ({ id, name: u.name })) : undefined,   // 멤버를 고를 수 있는 사람에겐 이름만
         deletedTrips: isAdmin ? all.filter(r => r.data.deleted).sort((a, b) => b.data.deleted - a.data.deleted).map(r => pubTrip(r.id, r.data, users)) : undefined });
     }
 
+    if (action === 'account') {
+      for (const [k, ms, max] of TRIES) if (await db.hit('tries', userId + ':' + k, ms) > max) return fail(res, 200, 'locked');
+      if (hashPin(secret, body.pin) !== user.pinHash) return fail(res, 200, 'pin');
+      await clearTries(db, userId);
+      const name = String(body.name ?? user.name).trim().slice(0, 12), next = {};
+      if (!name) return fail(res, 400, '닉네임을 넣어주세요');
+      if (name !== user.name) {
+        const others = await usersMap(db); delete others[userId];
+        if (nameTaken(others, name)) return fail(res, 409, '이미 있는 닉네임이에요. 다른 닉네임으로 해 주세요');
+        next.name = name;
+      }
+      if (body.newPin) { if (!pinOk(body.newPin)) return fail(res, 400, '새 비밀번호는 숫자 4~8자리로 해 주세요'); next.pinHash = hashPin(secret, body.newPin); }
+      if (Object.keys(next).length) await db.patch('users', userId, next);
+      return ok(res, { user: pubUser(userId, { ...user, ...next }) });
+    }
+
     if (action.startsWith('admin.')) {
-      if (!isAdmin) return fail(res, 403, 'forbidden');
+      // 관리자가 아니어도 허락받은 일은 할 수 있음 (saveTrip 은 아래에서 항목별로 확인)
+      if (!isAdmin && !(action === 'admin.createUser' && can.members) && action !== 'admin.saveTrip') return fail(res, 403, 'forbidden');
       if (action === 'admin.createUser') {
         const name = String(body.name || '').trim().slice(0, 12);
         if (!name || !pinOk(body.pin)) return fail(res, 400, '이름과 4~8자리 숫자 비밀번호가 필요해요');
-        const id = 'u-' + randomBytes(4).toString('hex');
-        await db.put('users', id, { name, pinHash: hashPin(secret, body.pin), admin: !!body.admin, created: Date.now() });
-        return ok(res, { user: { id, name, admin: !!body.admin } });
+        if (nameTaken(await usersMap(db), name)) return fail(res, 409, '이미 있는 닉네임이에요. 다른 닉네임으로 해 주세요');
+        const id = 'u-' + randomBytes(4).toString('hex'), u = { name, pinHash: hashPin(secret, body.pin), admin: isAdmin && !!body.admin, created: Date.now(), by: userId };
+        await db.put('users', id, u);
+        return ok(res, { user: pubUser(id, u) });
+      }
+      if (action === 'admin.setCan') {
+        const id = String(body.userId || ''), c = body.can || {};
+        if (!KEY_RE.test(id) || !await db.patch('users', id, { can: Object.fromEntries(CAN.map(k => [k, c[k] === true])) })) return fail(res, 404, '없는 계정이에요');
+        return ok(res, {});
       }
       if (action === 'admin.setPin') {
         const id = String(body.userId || ''); const u = KEY_RE.test(id) && await db.get('users', id);
@@ -226,16 +254,22 @@ export default async function handler(req, res) {
         const t = body.trip || {};
         const id = t.id ? String(t.id) : ('tr-' + randomBytes(8).toString('hex'));
         if (!KEY_RE.test(id)) return fail(res, 400, 'bad id');
-        const title = String(t.title || '').trim().slice(0, 40);
-        if (!title) return fail(res, 400, '여행 이름이 필요해요');
         const users = await usersMap(db);
-        const want = [...new Set((Array.isArray(t.members) ? t.members : []).map(String))].filter(m => users[m]);
         const prev = await db.get('trips', id);
         if ((t.id && !prev) || (prev && prev.deleted)) return fail(res, 404, '지운 여행이에요');   // 옛 화면에서 저장해도 되살아나지 않게
+        const mine = prev && isIn(prev, userId);
+        const okInfo = isAdmin || (prev ? mine && (can.edit || prev.by === userId) : can.create), okPeople = isAdmin || (can.members && (prev ? mine : can.create));
+        if (!okInfo && !okPeople) return fail(res, 403, 'forbidden');
+        if (!okInfo) for (const k of ['title', 'city', 'country', 'start', 'end', 'currency']) t[k] = prev[k];   // 허락 안 된 항목은 보내도 원래 값으로
+        const title = String(t.title || '').trim().slice(0, 40);
+        if (!title) return fail(res, 400, '여행 이름이 필요해요');
+        const now = ((prev && prev.members) || []).filter(m => !(prev.out || []).includes(m));
+        const asked = !okPeople ? now : Array.isArray(t.members) ? t.members.map(String) : [];
+        const want = [...new Set(isAdmin ? asked : [...asked, userId])].filter(m => users[m]);   // 관리자가 아니면 자기 자신은 못 뺌
         // 멤버 순서 = 지출·메모의 번호. 있던 사람의 자리는 절대 안 바꾸고 새 사람만 뒤에. 빠진 사람은 out 에 넣어 접속만 막음 (다시 넣으면 원래 번호로)
         const had = (prev && prev.members) || [], members = [...had, ...want.filter(m => !had.includes(m))], out = had.filter(m => !want.includes(m));
         if (t.start && t.end && t.end < t.start) return fail(res, 400, '끝나는 날이 시작하는 날보다 빨라요');
-        const next = { ...(prev || { created: Date.now() }), title, city: String(t.city || '').slice(0, 30), country: String(t.country || '').slice(0, 30),
+        const next = { ...(prev || { created: Date.now(), by: userId }), title, city: String(t.city || '').slice(0, 30), country: String(t.country || '').slice(0, 30),
           start: /^\d{4}-\d{2}-\d{2}$/.test(t.start || '') ? t.start : '', end: /^\d{4}-\d{2}-\d{2}$/.test(t.end || '') ? t.end : '',
           currency: /^[A-Z]{3}$/.test(t.currency || '') ? t.currency : 'KRW', rateManual: +t.rateManual > 0 ? +t.rateManual : (prev && prev.rateManual) || 0, members, out };
         if (prev && (prev.currency || 'KRW') !== next.currency) { next.rateAuto = null; next.rateManual = 0; }   // 통화가 바뀌면 옛 환율은 버림
@@ -261,7 +295,7 @@ export default async function handler(req, res) {
     const visible = (col, d) => !PRIVATE_COLS.has(col) || ownerOf(d) === null || (me !== null && ownerOf(d) === me);
 
     if (action === 'content') {
-      const v = 'c' + await db.version([...CONTENT_COLS.map(c => tcol(tripId, c)), 'trips']);
+      const v = 'c' + await db.version([...CONTENT_COLS.map(c => tcol(tripId, c)), 'trips', 'users']);   // users: 닉네임이 바뀌면 여행 화면 이름도 새로
       if (body.v && body.v === v) return ok(res, { unchanged: true, v });
       const out = {};
       for (const col of CONTENT_COLS) { out[col] = {}; for (const r of await db.all(tcol(tripId, col))) out[col][r.id] = r.data; }

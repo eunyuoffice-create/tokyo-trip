@@ -9,7 +9,7 @@ import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
 import { pendingCount, type Op } from '../outbox'
-import { SyncLine } from '../ui'
+import { GearIcon, SyncLine } from '../ui'
 import { reorderOps, useTrip } from '../useTrip'
 import { useList } from '../useList'
 import LedgerView from '../ledger/LedgerView'
@@ -24,8 +24,6 @@ function rangeDays(a: string, b: string) {
   return out
 }
 const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></svg>
-
-const GearIcon = () => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></svg>
 
 /* 여행을 바꾸면 화면 상태(고른 날짜·지역 등)를 새로 시작 */
 export default function TripRoute(p: { user: User; onLogout: () => void }) { const { tripId = '' } = useParams(); return <TripPage key={tripId} {...p} /> }

@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiError, cache, type Trip, type User } from '../api'
+import { allowed, api, ApiError, cache, type Trip, type User } from '../api'
 import { DEMO } from '../demo'
-import { SyncLine } from '../ui'
-import { ArmButton } from '../components/Sheet'
-import { pendingCount } from '../outbox'
+import { GearIcon, SyncLine } from '../ui'
+import { AccountSheet } from '../components/Account'
 import { dateRange, dday, todayLocal } from '../util'
 
 type Me = { trips: Trip[]; at: number }
@@ -13,11 +12,15 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
   const [me, setMe] = useState<Me | null>(() => cache.get<Me>('v2_me') || fromContentCache())
   const [err, setErr] = useState<ApiError | null>(null)
 
-  useEffect(() => {
+  const [acct, setAcct] = useState(false)
+  const closeAcct = useCallback(() => setAcct(false), [])
+
+  const load = useCallback(() => {
     api<{ trips: Trip[] }>('me')
       .then(j => { const next = { trips: j.trips, at: Date.now() }; setMe(next); cache.set('v2_me', next); setErr(null) })
       .catch((e: ApiError) => { if (e.code === 'auth') onLogout(); else setErr(e) })
   }, [onLogout])
+  useEffect(load, [load])
 
   const today = todayLocal()
   const trips = me?.trips || []
@@ -30,15 +33,14 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
         <h1>내 여행</h1>
         <div className="top-r">
           {user.admin && <Link className="btn ghost sm" to="/admin">관리</Link>}
-          {pendingCount() > 0
-            ? <ArmButton className="btn ghost sm" label={`${user.name} · 로그아웃`} armedLabel={`보내지 않은 수정 ${pendingCount()}개가 있어요 · 그래도 로그아웃`} onConfirm={onLogout} />
-            : <button className="btn ghost sm" onClick={onLogout}>{user.name} · 로그아웃</button>}
+          <button type="button" className="mebtn" aria-label="내 설정" onClick={() => setAcct(true)}>{user.name}<GearIcon /></button>
         </div>
       </header>
       <SyncLine err={err} at={me?.at} />
+      {acct && <AccountSheet user={user} onSaved={() => { closeAcct(); load() }} onLogout={onLogout} onClose={closeAcct} />}
       {!me && !err && <p className="muted">불러오는 중…</p>}
-      {user.admin && <Link className="btn primary new-trip" to="/admin?new=1">+ 새 여행 만들기</Link>}
-      {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{user.admin ? ' 위에서 첫 여행을 만들어 보세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
+      {allowed(user, 'create') && <Link className="btn primary new-trip" to="/admin?new=1">+ 새 여행 만들기</Link>}
+      {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{allowed(user, 'create') ? ' 위에서 첫 여행을 만들어 보세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
       {upcoming.length > 0 && <Section title="다가오는 여행" trips={upcoming} today={today} />}
       {past.length > 0 && <Section title="지난 여행" trips={past} today={today} />}
       <section>
