@@ -2,12 +2,12 @@
 // Vercel 환경변수 SITE_PASSWORD 가 있으면 첫 접속 때 비밀번호를 묻고, 맞으면 쿠키(1년)를 남겨 다시 묻지 않는다.
 // 비어 있으면 아무 것도 막지 않는다. /api/ledger 는 옛 사이트(깃허브 페이지 등 다른 출처에서도 부름)라 제외.
 // 초대 링크(/t/<여행 id>)는 개인 비밀번호만으로 들어오게, 앱 껍데기(내용 없는 HTML·JS)와 /api/v2 는 막지 않는다.
-// /api/v2 는 스스로 확인: 전체 이름 목록 등은 이 쿠키(gateOk), 여행 내용은 로그인 토큰. 여기 없는 경로(/img 등)는 모두 막힘.
+// /api/v2 는 스스로 확인: 전체 이름 목록 등은 이 쿠키(gateOk), 여행 내용은 로그인 토큰. /img 는 공개 저장소에 있는 상품 사진이라 열어 둠(초대 링크로 온 기기에서도 메모 사진이 보이게). 개인 사진·영수증은 DB(images)에 있고 토큰 필요. 여기 없는 경로는 모두 막힘.
 import { next } from '@vercel/edge';
 export const config = { matcher: ['/((?!api/ledger).*)'] };
 
 const COOKIE = 'trip_gate';
-const OPEN = /^\/(?:$|index\.html$|admin$|t\/|assets\/|api\/v2$|sw\.js$|workbox-[\w-]+\.js$|registerSW\.js$|manifest\.webmanifest$|icon\.svg$)/;
+const OPEN = /^\/(?:$|index\.html$|admin$|t\/|assets\/|img\/|api\/v2$|sw\.js$|workbox-[\w-]+\.js$|registerSW\.js$|manifest\.webmanifest$|icon\.svg$)/;
 
 async function token(pw) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tokyo-trip-gate|v1|' + pw));
