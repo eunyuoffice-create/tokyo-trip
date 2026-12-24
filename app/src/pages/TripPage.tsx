@@ -4,6 +4,7 @@ import { api, type ColName, type Food, type Place, type PlanItem, type Route as 
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
+import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
 import { pendingCount, type Op } from '../outbox'
@@ -23,11 +24,18 @@ function rangeDays(a: string, b: string) {
 }
 const PenIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /><path d="M13.5 6.5l3 3" /></svg>
 
-export default function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
+const GearIcon = () => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></svg>
+
+/* 여행을 바꾸면 화면 상태(고른 날짜·지역 등)를 새로 시작 */
+export default function TripRoute(p: { user: User; onLogout: () => void }) { const { tripId = '' } = useParams(); return <TripPage key={tripId} {...p} /> }
+
+function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { tripId = '' } = useParams()
   const { c, err, load, write } = useTrip(tripId)
   const L = useList(tripId)
   const [tripInfo, setTripInfo] = useState(false)
+  const [menu, setMenu] = useState<'trips' | 'settings' | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
   const toast = useToast()
   const loc = useLocation()
   const [edit, setEdit] = useState<EditTarget>(null)
@@ -77,14 +85,14 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
   return (
     <div className="page has-tabs has-bar">
       <header className="top">
-        <div>
-          <Link to="/" className="back">← 내 여행</Link>{user.admin && <button type="button" className="btn sm tripedit" onClick={editTrip}>여행 수정</button>}
-          <h1>{t.title}</h1>
+        <div className="tt">
+          <h1><button type="button" aria-label={`${t.title} · 내 여행 목록 열기`} onClick={() => setMenu('trips')}>{t.title}<i className="chev" aria-hidden="true" /></button></h1>
           <div className="muted small">{dateRange(t.start, t.end)} {dday(t.start, t.end, today) && <span className="dday">{dday(t.start, t.end, today)}</span>}</div>
         </div>
-        <div className="muted small right">
+        <div className="right">
           <button type="button" className="btn sm tripbtn" onClick={() => setTripInfo(true)}>✈ 항공·숙소</button>
-          <div>{t.members.filter(m => !m.out).map((m, i) => <span key={m.id} className={m.id === t.members[c.me ?? -1]?.id ? 'me' : ''}>{i ? ', ' : ''}{m.name}</span>)}</div>{c.me === null && user.admin && <div className="tag">관리자</div>}</div>
+          <button type="button" className="mebtn" aria-label="설정" onClick={() => setMenu('settings')}>{user.name}<GearIcon /></button>
+        </div>
       </header>
       <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
       <Routes>
@@ -100,6 +108,8 @@ export default function TripPage({ user, onLogout }: { user: User; onLogout: () 
         {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
       </nav>
 
+      {menu === 'trips' && <TripsSheet current={tripId} user={user} onClose={closeMenu} />}
+      {menu === 'settings' && <SettingsSheet trip={t} user={user} onEdit={() => { closeMenu(); editTrip() }} onLogout={onLogout} onClose={closeMenu} />}
       {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {areaEdit && <AreasEditor areas={foodAreas} food={c.food} onClose={closeAreas} onSave={(ops, renamed) => { setAreaEdit(false); if (renamed[area]) setArea(renamed[area]); save(ops, '지역을 고쳤어요') }} />}
