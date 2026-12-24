@@ -1,4 +1,6 @@
 // 서버 호출 + 로그인 토큰 + 오프라인 캐시(localStorage)
+import { isDemo } from './demo'
+
 export type User = { id: string; name: string; admin: boolean }
 export type Member = { id: string; name: string; out?: boolean }   // out = 여행에서 뺀 사람 (번호 유지용으로 남아 있음)
 export type Trip = {
@@ -40,6 +42,7 @@ export const session = {
 }
 
 export async function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}, timeout = 12000): Promise<T> {
+  if (isDemo(body.tripId)) throw new ApiError('demo', '예시 여행에서는 쓸 수 없는 기능이에요')   // 예시는 서버에 안 감
   let r: Response
   try {
     const c = new AbortController(); const timer = setTimeout(() => c.abort(), timeout)

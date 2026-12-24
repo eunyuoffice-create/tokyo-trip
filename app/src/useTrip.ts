@@ -1,7 +1,8 @@
 // 여행 한 개의 일정·맛집·갈 곳: 저장된 것 먼저 그리고 → 서버에서 새로 받고 → 아직 못 보낸 내 수정(대기열)을 위에 얹음.
 // 수정은 화면에 바로 반영(낙관적)하고 send() 로 보냄.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, cache, contentKey, fetchContent, type ColName, type Content } from './api'
+import { ApiError, cache, contentKey, fetchContent, session, type ColName, type Content } from './api'
+import { demoContent, isDemo } from './demo'
 import { onOutbox, pendingOps, send, type Op } from './outbox'
 
 const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order || 0) - (b.order || 0)
@@ -23,12 +24,14 @@ export function applyOps(c: Content, ops: Op[]): Content {
 
 export function useTrip(tripId: string) {
   const [c, setC] = useState<Content | null>(() => {
+    if (isDemo(tripId)) return demoContent({ id: session.user?.id || 'me', name: session.user?.name || '나' })
     const x = cache.get<Content>(contentKey(tripId)); return x ? applyOps(x, pendingOps(tripId)) : null
   })
   const [err, setErr] = useState<ApiError | null>(null)
   const alive = useRef(true)
 
   const load = useCallback(async () => {
+    if (isDemo(tripId)) return
     try { const x = await fetchContent(tripId); if (alive.current) { setC(applyOps(x, pendingOps(tripId))); setErr(null) } }
     catch (e) {
       if ((e as ApiError).code === 'forbidden') { cache.del(contentKey(tripId)); cache.del('v2_list_' + tripId); if (alive.current) setC(null) }   // 여행에서 빠진 사람: 저장해 둔 내용도 지움
@@ -50,7 +53,7 @@ export function useTrip(tripId: string) {
     setC(prev => {
       if (!prev) return prev
       const next = applyOps(prev, ops)
-      cache.set(contentKey(tripId), { ...next, v: '' })   // 버전을 비워서 다음엔 꼭 새로 받게
+      if (!isDemo(tripId)) cache.set(contentKey(tripId), { ...next, v: '' })   // 버전을 비워서 다음엔 꼭 새로 받게
       return next
     })
     try { return await send(tripId, ops) }

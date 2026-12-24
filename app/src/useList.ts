@@ -1,6 +1,7 @@
 // 여행의 메모·지출·송금 (서버 'list' — 개인 항목은 본인 것만). useTrip 과 같은 방식: 저장된 것 먼저 → 서버 → 대기열 얹기, 수정은 바로 반영.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, cache } from './api'
+import { demoList, isDemo } from './demo'
 import { onOutbox, pendingOps, send, type Op } from './outbox'
 
 export type Link = { l: string; u: string }
@@ -54,10 +55,11 @@ async function fetchList(tripId: string): Promise<ListData> {
 }
 
 export function useList(tripId: string) {
-  const [d, setD] = useState<ListData | null>(() => { const x = cache.get<ListData>(key(tripId)); return x ? applyListOps(x, pendingOps(tripId)) : null })
+  const [d, setD] = useState<ListData | null>(() => { if (isDemo(tripId)) return demoList(); const x = cache.get<ListData>(key(tripId)); return x ? applyListOps(x, pendingOps(tripId)) : null })
   const [err, setErr] = useState<ApiError | null>(null)
   const alive = useRef(true)
   const load = useCallback(async () => {
+    if (isDemo(tripId)) return
     try { const x = await fetchList(tripId); if (alive.current) { setD(applyListOps(x, pendingOps(tripId))); setErr(null) } }
     catch (e) { if (alive.current) setErr(e as ApiError) }
   }, [tripId])
@@ -70,7 +72,7 @@ export function useList(tripId: string) {
     return () => { alive.current = false; window.removeEventListener('online', load); document.removeEventListener('visibilitychange', onVis); clearInterval(t); off() }
   }, [tripId, load])
   const write = useCallback(async (ops: Op[]) => {
-    setD(prev => { if (!prev) return prev; const n = applyListOps(prev, ops); cache.set(key(tripId), { ...n, v: '' }); return n })
+    setD(prev => { if (!prev) return prev; const n = applyListOps(prev, ops); if (!isDemo(tripId)) cache.set(key(tripId), { ...n, v: '' }); return n })
     try { return await send(tripId, ops) }
     catch (e) { await load(); throw e }
   }, [tripId, load])

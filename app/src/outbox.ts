@@ -1,5 +1,6 @@
 // 쓰기: 바로 보내고, 인터넷이 없거나 서버가 잠깐 안 되면(5xx) 휴대폰에 쌓아 두었다가 다시 연결되면 순서대로 보냄.
 // 4xx(권한·잘못된 요청)는 다시 보내도 안 되므로 버림. (기존 사이트 tl_outbox 와 같은 방식)
+import { isDemo } from './demo'
 import { api, ApiError, cache, session } from './api'
 import { idbDel, idbGet, idbSet } from './idb'
 
@@ -30,6 +31,7 @@ export const pendingCount = () => read().reduce((n, j) => n + j.ops.length, 0)
 
 /** 'sent' = 서버 저장됨, 'queued' = 연결되면 보냄. 그 밖의 오류는 throw */
 export async function send(tripId: string, ops: Op[]): Promise<'sent' | 'queued'> {
+  if (isDemo(tripId)) return 'sent'   // 예시 여행: 화면에서만 바뀜
   if (read().length) { await enqueue({ tripId, ops, at: Date.now() }); flush(); return 'queued' }   // 앞에 밀린 게 있으면 순서 지키기
   try { for (let i = 0; i < ops.length; i += 40) await api('write', { tripId, ops: ops.slice(i, i + 40) }); return 'sent' }
   catch (e) {

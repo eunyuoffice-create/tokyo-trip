@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, ApiError, cache, session, type User } from '../api'
+import { isDemo } from '../demo'
 import { dateRange } from '../util'
 
 type U = { id: string; name: string }
@@ -14,7 +15,7 @@ const loginError = (e: unknown) => {
 /* 초대 링크(/t/<여행 id>)로 왔으면 그 여행 화면, 아니면 전체 로그인 */
 export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const tripId = useLocation().pathname.match(/^\/t\/([^/]+)/)?.[1]
-  return tripId ? <TripLogin key={tripId} tripId={tripId} onLogin={onLogin} /> : <MainLogin onLogin={onLogin} />
+  return tripId && !isDemo(tripId) ? <TripLogin key={tripId} tripId={tripId} onLogin={onLogin} /> : <MainLogin onLogin={onLogin} />
 }
 
 /* 이름 고르고 비밀번호 */

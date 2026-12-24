@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, cache, type Trip, type User } from '../api'
+import { DEMO } from '../demo'
 import { SyncLine } from '../ui'
 import { ArmButton } from '../components/Sheet'
 import { pendingCount } from '../outbox'
@@ -40,6 +41,13 @@ export default function Home({ user, onLogout }: { user: User; onLogout: () => v
       {me && trips.length === 0 && <div className="card empty">아직 여행이 없어요.{user.admin ? ' 위에서 첫 여행을 만들어 보세요.' : ' 관리자에게 추가를 부탁하세요.'}</div>}
       {upcoming.length > 0 && <Section title="다가오는 여행" trips={upcoming} today={today} />}
       {past.length > 0 && <Section title="지난 여행" trips={past} today={today} />}
+      <section>
+        <h2 className="sec-h">처음이세요?</h2>
+        <Link to={`/t/${DEMO}`} className="card trip-card demo-card">
+          <div className="trip-title">예시 여행 구경하기</div>
+          <div className="trip-members">일정·맛집·메모·정산이 어떻게 보이는지 눌러 보세요. 고쳐도 저장되지 않아요.</div>
+        </Link>
+      </section>
     </div>
   )
 }

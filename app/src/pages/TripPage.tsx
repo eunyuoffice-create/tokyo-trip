@@ -5,6 +5,7 @@ import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } fro
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
+import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
 import { pendingCount, type Op } from '../outbox'
@@ -97,6 +98,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         </div>
       </header>
       <SyncLine err={err || (sub === 'memo' || sub === 'ledger' ? L.err : null)} at={c.at} />
+      {isDemo(tripId) && <div className="demo-bar"><div><b>예시예요 · 고쳐도 저장되지 않아요</b>{DEMO_TIPS[sub] && <p>{DEMO_TIPS[sub]}</p>}</div><Link to="/" className="btn sm">나가기</Link></div>}
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />

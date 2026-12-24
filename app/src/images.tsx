@@ -2,6 +2,7 @@
 // 보여 줄 때는 action:'image' 로 받고, 브라우저 Cache Storage 에 넣어 두어 오프라인에서도 보이게.
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { isDemo } from './demo'
 import { send } from './outbox'
 import { newId } from './useTrip'
 
@@ -58,7 +59,7 @@ export function pickFile(camera: boolean): Promise<File | null> {
 export async function uploadReceipt(tripId: string, file: File) {
   const [r, t] = await Promise.all([resize(file, 1600), resize(file, 240)]); const id = 'im-' + newId()
   mem.set(id, r.data); mem.set(id + '.t', t.data)
-  try { const c = await caches.open(CACHE); await c.put(ckey(id), new Response(r.data)); await c.put(ckey(id + '.t'), new Response(t.data)) } catch { /* */ }
+  if (!isDemo(tripId)) try { const c = await caches.open(CACHE); await c.put(ckey(id), new Response(r.data)); await c.put(ckey(id + '.t'), new Response(t.data)) } catch { /* */ }
   const how = await send(tripId, [{ op: 'set', col: 'images', id, data: { ...r, kind: 'receipt' } }, { op: 'set', col: 'images', id: id + '.t', data: { data: t.data, kind: 'thumb' } }])
   return { id, data: r.data, queued: how === 'queued' }
 }
