@@ -41,7 +41,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [edit, setEdit] = useState<EditTarget>(null)
   const [te, setTe] = useState<{ trip: Trip; users: User[] } | null>(null)   // 관리자 [여행 수정]: 누를 때 서버의 최신 정보를 받아 엶 (저장된 옛 내용으로 고치면 사람이 빠질 수 있음)
   const closeTripEdit = useCallback(() => setTe(null), [])
-  const editTrip = () => { api<{ trips: Trip[]; users?: User[] }>('me').then(j => { const trip = j.trips.find(x => x.id === tripId); if (trip) setTe({ trip, users: j.users || [] }) }).catch(e => toast(e.offline ? '인터넷 연결이 필요해요' : e.message)) }
+  const editTrip = () => { api<{ trips: Trip[]; users?: User[] }>('me').then(j => { const trip = j.trips.find(x => x.id === tripId); if (trip) setTe({ trip, users: j.users || trip.members.map(m => ({ id: m.id, name: m.name, admin: false })) }) }).catch(e => toast(e.offline ? '인터넷 연결이 필요해요' : e.message)) }
   const gone = err?.code === 'forbidden' || err?.code === 'no_trip', clearList = L.clear
   useEffect(() => { if (gone) clearList() }, [gone, clearList])
   const [day, setDay] = useState('')

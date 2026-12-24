@@ -64,7 +64,7 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   if (!j.ok) {
     // 로그인 만료, 또는 서버에 계정이 하나도 없음(다른 DB로 바뀜 등) → 저장된 로그인 지우고 로그인 화면으로
     if (j.error === 'auth' || j.error === 'not_setup') { session.clear(); window.dispatchEvent(new Event('v2-logout')) }
-    throw new ApiError(j.error || 'error', j.error, false, j)
+    throw new ApiError(j.error || 'error', j.msg || j.error, false, j)
   }
   if ((action === 'me' || action === 'account') && j.user && session.token) session.update(j.user)
   return j as T

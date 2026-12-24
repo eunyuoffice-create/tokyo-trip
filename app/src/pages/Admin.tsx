@@ -21,11 +21,14 @@ export default function Admin({ user }: { user: User }) {
   const [draft, setDraft] = useState<Draft | null>(() => params.get('new') || !admin ? blank() : null)
   const [made, setMade] = useState<Trip | null>(null)
 
-  const load = useCallback(() => api<{ trips: Trip[]; users: User[]; deletedTrips?: Trip[] }>('me').then(j => { setTrips(j.trips); setGone(j.deletedTrips || []); setUsers(j.users || []) }).catch((e: ApiError) => setMsg(e.message)), [])
+  const load = useCallback(() => api<{ trips: Trip[]; users: User[]; deletedTrips?: Trip[] }>('me').then(j => { setTrips(j.trips); setGone(j.deletedTrips || []); setUsers(u => j.users || u) }).catch((e: ApiError) => setMsg(e.message)), [])
   useEffect(() => { load() }, [load])
   const run = async (p: Promise<unknown>, ok: string) => { setMsg(''); try { await p; setMsg(ok); await load(); return true } catch (e) { setMsg((e as Error).message); return false } }
 
-  const addUser = (u: NewUser) => run(createUser(u).then(x => {
+  /* 여행 폼에서: 이미 있는 닉네임이면 폼이 알림창으로 보여 주게 그대로 던짐 */
+  const addTraveler = async (u: NewUser) => { let taken: unknown; const ok = await addUser(u, e => { taken = e }); if (taken) { setMsg(''); throw taken } return ok }
+  const addUser = (u: NewUser, onTaken?: (e: unknown) => void) => run(createUser(u).catch(e => { if (e.code === 'name_taken') onTaken?.(e); throw e }).then(x => {
+    if (!admin) setUsers(a => [...a, x])   // 전체 목록을 못 받는 사람: 방금 등록한 사람만 보임
     setDraft(d => d && { ...d, members: [...d.members, x.id] })   // 여행을 만들거나 고치는 중이면 바로 여행자로
   }), `${u.name} 님 계정을 만들었어요. 비밀번호를 본인에게 알려 주세요.`)
   async function resetPin(u: User) {
@@ -54,7 +57,7 @@ export default function Admin({ user }: { user: User }) {
       {!draft && <button className="btn primary" onClick={() => { setMade(null); setDraft(blank()) }}>+ 새 여행</button>}
       {draft && (
         <form className="card form" onSubmit={submitTrip}>
-          <TripFields draft={draft} onChange={setDraft} users={users.filter(u => admin || u.id !== user.id)} trip={trips.find(t => t.id === draft.id)} people={allowed(user, 'members')} onAddUser={addUser} />
+          <TripFields draft={draft} onChange={setDraft} users={users.filter(u => admin || u.id !== user.id)} trip={trips.find(t => t.id === draft.id)} people={allowed(user, 'members')} onAddUser={addTraveler} />
           {!allowed(user, 'members') && <p className="muted small">여행자는 관리자에게 추가를 부탁하세요.</p>}
           <div className="row2">
             {admin ? <button type="button" className="btn" onClick={() => setDraft(null)}>취소</button> : <Link to="/" className="btn">취소</Link>}

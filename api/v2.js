@@ -206,8 +206,7 @@ export default async function handler(req, res) {
       const trips = all.filter(r => !r.data.deleted).filter(r => isAdmin || isIn(r.data, userId))
         .map(r => ({ ...pubTrip(r.id, r.data, users), joined: isIn(r.data, userId) }))
         .sort((a, b) => String(b.start).localeCompare(String(a.start)));
-      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u))
-        : can.members ? Object.entries(users).map(([id, u]) => ({ id, name: u.name })) : undefined,   // 멤버를 고를 수 있는 사람에겐 이름만
+      return ok(res, { user: pubUser(userId, user), trips, users: isAdmin ? Object.entries(users).map(([id, u]) => pubUser(id, u)) : undefined,   // 전체 이름 목록은 관리자만 (멤버 추가를 허락받은 사람에게도 안 줌)
         deletedTrips: isAdmin ? all.filter(r => r.data.deleted).sort((a, b) => b.data.deleted - a.data.deleted).map(r => pubTrip(r.id, r.data, users)) : undefined });
     }
 
@@ -233,7 +232,7 @@ export default async function handler(req, res) {
       if (action === 'admin.createUser') {
         const name = String(body.name || '').trim().slice(0, 12);
         if (!name || !pinOk(body.pin)) return fail(res, 400, '이름과 4~8자리 숫자 비밀번호가 필요해요');
-        if (nameTaken(await usersMap(db), name)) return fail(res, 409, '이미 있는 닉네임이에요. 다른 닉네임으로 해 주세요');
+        if (nameTaken(await usersMap(db), name)) return fail(res, 409, 'name_taken', { msg: isAdmin ? '이미 있는 닉네임이에요. 위 여행자 목록에서 고르거나 다른 닉네임으로 해 주세요' : '이 사람을 여행에 넣으려면 관리자에게 추가해 달라고 하세요.' });
         const id = 'u-' + randomBytes(4).toString('hex'), u = { name, pinHash: hashPin(secret, body.pin), admin: isAdmin && !!body.admin, created: Date.now(), by: userId };
         await db.put('users', id, u);
         return ok(res, { user: pubUser(id, u) });
@@ -265,7 +264,8 @@ export default async function handler(req, res) {
         if (!title) return fail(res, 400, '여행 이름이 필요해요');
         const now = ((prev && prev.members) || []).filter(m => !(prev.out || []).includes(m));
         const asked = !okPeople ? now : Array.isArray(t.members) ? t.members.map(String) : [];
-        const want = [...new Set(isAdmin ? asked : [...asked, userId])].filter(m => users[m]);   // 관리자가 아니면 자기 자신은 못 뺌
+        const want = [...new Set(isAdmin ? asked : [...asked, userId])].filter(m => users[m])   // 관리자가 아니면 자기 자신은 못 뺌
+          .filter(m => isAdmin || m === userId || ((prev && prev.members) || []).includes(m) || users[m].by === userId);   // 그리고 이 여행에 있(었)던 사람이나 자기가 새로 등록한 사람만 넣을 수 있음
         // 멤버 순서 = 지출·메모의 번호. 있던 사람의 자리는 절대 안 바꾸고 새 사람만 뒤에. 빠진 사람은 out 에 넣어 접속만 막음 (다시 넣으면 원래 번호로)
         const had = (prev && prev.members) || [], members = [...had, ...want.filter(m => !had.includes(m))], out = had.filter(m => !want.includes(m));
         if (t.start && t.end && t.end < t.start) return fail(res, 400, '끝나는 날이 시작하는 날보다 빨라요');

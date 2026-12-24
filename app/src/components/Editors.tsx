@@ -48,7 +48,7 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
       <Field label="날짜">
         <Chips options={allDays} value={f.day} onChange={v => v && up({ day: v })} labels={Object.fromEntries(allDays.map(d => [d, `${md(d)} ${weekday(d)}`]))} />
-        <input type="date" value={f.day} onChange={e => e.target.value && up({ day: e.target.value })} />
+        <input type="date" className={f.day ? '' : 'nodate'} value={f.day} onChange={e => e.target.value && up({ day: e.target.value })} />
       </Field>
       <div className="row2">
         <Field label="시간"><Text value={f.t} onChange={v => up({ t: v })} placeholder="10:30 / 점심 / 밤" /></Field>

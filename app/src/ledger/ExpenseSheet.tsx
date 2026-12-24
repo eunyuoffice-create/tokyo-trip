@@ -184,7 +184,7 @@ export default function ExpenseSheet({ ctx, item, draft, onSave, onClose }: {
 
       <Field label="날짜">
         <Chips options={[...new Set([...ctx.days, d.day])]} value={d.day} onChange={v => { touched.current.add('day'); if (v) up({ day: v }) }} labels={Object.fromEntries([...ctx.days, d.day].map(x => [x, ctx.dayLabel(x)]))} />
-        <input type="date" aria-label="다른 날짜" value={d.day === 'pre' ? '' : d.day} onChange={e => { touched.current.add('day'); if (e.target.value) up({ day: e.target.value }) }} />
+        <input type="date" className={d.day === 'pre' || !d.day ? 'nodate' : ''} aria-label="다른 날짜" value={d.day === 'pre' ? '' : d.day} onChange={e => { touched.current.add('day'); if (e.target.value) up({ day: e.target.value }) }} />
       </Field>
       <Field label="카테고리"><Chips options={CATS} value={d.cat} onChange={v => { touched.current.add('cat'); if (v) up({ cat: v }) }} /></Field>
       {me !== null && <Field label="구분"><div className="seg"><button type="button" aria-pressed={d.priv} onClick={() => up({ priv: true })}>개인 · 나만 봄</button><button type="button" aria-pressed={!d.priv} onClick={() => up({ priv: false })}>공용 · 같이 나눔</button></div></Field>}

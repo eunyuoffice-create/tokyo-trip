@@ -21,6 +21,13 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
     </div>, document.body)
 }
 
+/* 가운데 알림창 (브라우저 alert 대신) */
+export function AlertBox({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  return createPortal(<div className="alert-ov" onMouseDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}>
+    <div className="alert" role="alertdialog" aria-modal="true" aria-label={title}><b>{title}</b><p>{children}</p><button type="button" className="btn primary" autoFocus onClick={onClose}>확인</button></div>
+  </div>, document.body)
+}
+
 /* 두 번 눌러야 실행 (삭제 등). 브라우저 확인창 대신 */
 export function ArmButton({ label, armedLabel, onConfirm, className = 'btn danger' }: { label: string; armedLabel: string; onConfirm: () => void; className?: string }) {
   const [armed, setArmed] = useState(false)
