@@ -9,7 +9,7 @@ const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order || 0)
 export function applyOps(c: Content, ops: Op[]): Content {
   const next: Content = { ...c, plan: c.plan.slice(), food: c.food.slice(), places: c.places.slice() }
   for (const op of ops) {
-    if (op.col === 'meta' && op.id === 'areas') { next.areas = (op.data?.list as string[]) || []; continue }
+    if (op.col === 'meta' && (op.id === 'areas' || op.id === 'placeAreas')) { next[op.id] = (op.data?.list as string[]) || []; continue }
     if (op.col !== 'plan' && op.col !== 'food' && op.col !== 'places') continue
     const list = next[op.col] as { id: string; order?: number }[]
     const i = list.findIndex(x => x.id === op.id)

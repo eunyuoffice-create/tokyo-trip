@@ -66,12 +66,14 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
   </Sheet>
 }
 
-/* ---------- 맛집 지역 (탭) ---------- */
-export function AreasEditor({ areas, food, onSave, onClose }: { areas: string[]; food: Food[]; onSave: (ops: Op[], renamed: Record<string, string>) => void; onClose: () => void }) {
+/* ---------- 지역 탭 편집 (맛집·갈 곳 공용) ---------- */
+export function AreasEditor({ col, areas, food, places, onSave, onClose }: { col: 'food' | 'places'; areas: string[]; food: Food[]; places: Place[]; onSave: (ops: Op[], renamed: Record<string, string>) => void; onClose: () => void }) {
   const toast = useToast()
   const [rows, setRows] = useState(() => areas.map(a => ({ key: a, from: a, name: a })))
   const [add, setAdd] = useState('')
-  const inArea = (a: string) => food.filter(f => (f.a || '기타') === a)
+  const isFood = col === 'food'
+  const items = isFood ? food.map(f => ({ id: f.id, a: f.a || '기타', g: '' })) : places.map(p => ({ id: p.id, a: p.area || '기타', g: p.g || '' }))
+  const inArea = (a: string) => items.filter(x => x.a === a)
   const push = () => { const name = add.trim(); if (!name) return rows; const next = [...rows, { key: newId(), from: '', name }]; setRows(next); setAdd(''); return next }
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -79,10 +81,10 @@ export function AreasEditor({ areas, food, onSave, onClose }: { areas: string[];
     if (all.some(r => !r.name)) { toast('지역 이름을 넣어주세요'); return }
     if (all.some(r => r.name === '전체')) { toast("'전체'는 지역 이름으로 쓸 수 없어요"); return }
     const changed = all.filter(r => r.from && r.from !== r.name)
-    onSave([{ op: 'set', col: 'meta', id: 'areas', data: { list: [...new Set(all.map(r => r.name))] } },
-      ...changed.flatMap(r => inArea(r.from).map(f => ({ op: 'update' as const, col: 'food', id: f.id, data: { a: r.name } })))], Object.fromEntries(changed.map(r => [r.from, r.name])))
+    onSave([{ op: 'set', col: 'meta', id: isFood ? 'areas' : 'placeAreas', data: { list: [...new Set(all.map(r => r.name))] } },
+      ...changed.flatMap(r => inArea(r.from).map(x => ({ op: 'update' as const, col, id: x.id, data: isFood ? { a: r.name } : x.g === r.from ? { area: r.name, g: r.name } : { area: r.name } })))], Object.fromEntries(changed.map(r => [r.from, r.name])))
   }
-  return <Sheet title="맛집 지역" onClose={onClose} footer={<div className="actions"><button type="submit" form="ed-form" className="btn primary grow">저장</button></div>}>
+  return <Sheet title={isFood ? '맛집 지역' : '갈 곳 지역'} onClose={onClose} footer={<div className="actions"><button type="submit" form="ed-form" className="btn primary grow">저장</button></div>}>
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
       <div className="rows">
         {rows.map((r, i) => { const n = r.from ? inArea(r.from).length : 0; return <div key={r.key} className="area-row">
@@ -92,7 +94,7 @@ export function AreasEditor({ areas, food, onSave, onClose }: { areas: string[];
         <div className="area-row"><input type="text" aria-label="새 지역" placeholder="새 지역 (예: 신주쿠)" maxLength={20} value={add} onChange={e => setAdd(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) push() } }} />
           <button type="button" className="btn sm" onClick={push}>추가</button></div>
       </div>
-      <p className="hint">이름을 바꾸면 그 지역 맛집도 모두 따라가요. 다른 지역과 같은 이름으로 바꾸면 하나로 합쳐져요. 맛집이 있는 지역은 지울 수 없어요.</p>
+      <p className="hint">이름을 바꾸면 그 지역 {isFood ? '맛집' : '장소'}도 모두 따라가요. 다른 지역과 같은 이름으로 바꾸면 하나로 합쳐져요. {isFood ? '맛집이' : '장소가'} 있는 지역은 지울 수 없어요.</p>
     </form>
   </Sheet>
 }
@@ -138,12 +140,12 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose }: 
 }
 
 /* ---------- 갈 곳 ---------- */
-export function PlaceEditor({ item, groups, areas, places, defaultGroup, onSave, onClose }: {
-  item: Place | null; groups: string[]; areas: string[]; places: Place[]; defaultGroup: string; onSave: Save; onClose: () => void
+export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, onClose }: {
+  item: Place | null; groups: string[]; areas: string[]; places: Place[]; defaultArea: string; onSave: Save; onClose: () => void
 }) {
   const toast = useToast()
   const [f, setF] = useState(() => ({
-    n: item?.n || '', g: item?.g || defaultGroup, area: item?.area || '', k: item?.k || '', h: item?.h || '', res: item?.res || '',
+    n: item?.n || '', g: item?.g || '그 외', area: item?.area || defaultArea, k: item?.k || '', h: item?.h || '', res: item?.res || '',
     loc: item?.loc || '', tag: item?.tag || '', q: item?.q || '', u: !!item?.u,
     links: (item?.links?.length ? item.links : item?.link ? [{ l: '링크', u: item.link }] : []) as Link[],
   }))
@@ -151,15 +153,15 @@ export function PlaceEditor({ item, groups, areas, places, defaultGroup, onSave,
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!f.n.trim()) { toast('이름을 넣어주세요'); return }
-    const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || f.g.trim(), k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
+    const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
       loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places) })
     onSave([{ op: 'set', col: 'places', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
   return <Sheet title={item ? '장소 수정' : '장소 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'places', id: item!.id }], '삭제했어요')} />}>
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
       <Field label={<>이름 {req}</>}><Text value={f.n} onChange={v => up({ n: v })} placeholder="예: 치이카와 파크" autoFocus={!item} /></Field>
-      <Field label="그룹"><Chips options={groups} value={f.g} onChange={v => up({ g: v })} free="직접 입력 (새 그룹)" /></Field>
-      <Field label="지역"><Chips options={areas} value={f.area} onChange={v => up({ area: v })} free="직접 입력" /></Field>
+      <Field label="지역"><Chips options={areas} value={f.area} onChange={v => up({ area: v })} free="직접 입력 (예: 신주쿠)" /></Field>
+      <Field label="묶음 (목록의 작은 제목)"><Chips options={groups} value={f.g} onChange={v => up({ g: v })} free="직접 입력 (예: 해리포터)" /></Field>
       <Field label="종류·한 줄 설명"><Text value={f.k} onChange={v => up({ k: v })} placeholder="예: 전시 + 쇼핑" /></Field>
       <Field label="영업시간"><Text value={f.h} onChange={v => up({ h: v })} placeholder="예: 10:00~19:00 · 무휴" /></Field>
       <Field label="예약"><Text value={f.res} onChange={v => up({ res: v })} placeholder="예: 예약 완료 / 선착 예매 필수" /></Field>
