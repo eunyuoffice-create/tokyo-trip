@@ -79,7 +79,7 @@ export function addedCheck(all: LibItem[], col: LibCol, items: (Food | Place | M
 
 const FIELDS: Record<'food' | 'places', (keyof (Food & Place))[]> = {
   food: ['n', 'a', 't', 'k', 'pr', 'h', 'closed', 's', 'note', 'tag', 'q', 'link', 'links'],
-  places: ['n', 'g', 'area', 'k', 'h', 'res', 'loc', 'tag', 'q', 'link', 'links', 'u'],
+  places: ['n', 'g', 'area', 'th', 'k', 'h', 'res', 'loc', 'tag', 'q', 'link', 'links', 'u'],
 }
 /** 복사하는 저장 명령. 원래 여행은 안 건드림 */
 export function copyOps(items: LibItem[], target: { city: string; country: string }, lists: Partial<Record<LibCol, { order?: number }[]>>): Op[] {

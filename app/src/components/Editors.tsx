@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ColName, Food, Link, Place, PlanItem, Route } from '../api'
+import { themesOf, type ColName, type Food, type Link, type Place, type PlanItem, type Route } from '../api'
 import type { Op } from '../outbox'
 import { md, weekday } from '../util'
 import { newId } from '../useTrip'
@@ -156,7 +156,7 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
   const toast = useToast()
   const init: Partial<Place> | null | undefined = item || draft
   const [f, setF] = useState(() => ({
-    n: init?.n || '', g: init?.g || '그 외', area: init?.area || defaultArea, k: init?.k || '', h: init?.h || '', res: init?.res || '',
+    n: init?.n || '', g: init?.g || '그 외', area: init?.area || defaultArea, th: themesOf(init || {}), thNew: '', k: init?.k || '', h: init?.h || '', res: init?.res || '',
     loc: init?.loc || '', tag: init?.tag || '', q: init?.q || '', u: !!init?.u, reg: !init?.nolib, city: init?.city || lib?.city || '',
     links: (init?.links?.length ? init.links : init?.link ? [{ l: '링크', u: init.link }] : []) as Link[],
   }))
@@ -165,17 +165,24 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
     e.preventDefault()
     if (!f.n.trim()) { toast('이름을 넣어주세요'); return }
     if (lib?.mine && !f.city.trim()) { toast('도시를 정해 주세요'); return }
-    const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
+    const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', th: withNew(), k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
       loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places), nolib: !f.reg,
       city: lib?.mine ? f.city.trim() : item?.city, asOf: item && (item.h || '') === f.h.trim() ? item.asOf : undefined })
     onSave([{ op: 'set', col: 'places', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
+  const withNew = () => [...new Set([...f.th, ...f.thNew.split(',').map(s => s.trim()).filter(Boolean)])]   // [추가]를 안 누르고 저장해도 들어가게
+  const themes = [...new Set([...places.flatMap(themesOf), ...f.th])]
   return <Sheet title={item ? '장소 수정' : '장소 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={lib && !lib.mine ? undefined : () => onSave([{ op: 'delete', col: 'places', id: item!.id }], '삭제했어요')} />}>
     <form id="ed-form" className="ed" onSubmit={submit} autoComplete="off">
       {lib?.hint && <p className="hint lib-hint">{lib.hint}</p>}
       <Field label={<>이름 {req}</>}><Text value={f.n} onChange={v => up({ n: v })} placeholder="예: 치이카와 파크" autoFocus={!item} /></Field>
       {lib?.mine && <Field label={<>도시 {req}</>}><Chips options={lib.cities} value={f.city} onChange={v => up({ city: v })} free="직접 입력 (예: 오사카)" /></Field>}
       <Field label="지역"><Chips options={lib ? lib.areas(f.city) : areas} value={f.area} onChange={v => up({ area: v })} free="직접 입력 (예: 신주쿠)" /></Field>
+      <Field label="테마 (여러 개 가능)" hint="지역과 겹쳐서 골라 볼 수 있어요">
+        {themes.length > 0 && <div className="chips wrap tight">{themes.map(t => <button type="button" key={t} className="chip sm" aria-pressed={f.th.includes(t)} onClick={() => up({ th: f.th.includes(t) ? f.th.filter(x => x !== t) : [...f.th, t] })}>{t}</button>)}</div>}
+        <div className="area-row"><input type="text" aria-label="새 테마" placeholder="새 테마 (예: 오타쿠)" maxLength={20} value={f.thNew} onChange={e => up({ thNew: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) up({ th: withNew(), thNew: '' }) } }} />
+          <button type="button" className="btn sm" onClick={() => up({ th: withNew(), thNew: '' })}>추가</button></div>
+      </Field>
       <Field label="묶음 (목록의 작은 제목)"><Chips options={groups} value={f.g} onChange={v => up({ g: v })} free="직접 입력 (예: 해리포터)" /></Field>
       <Field label="종류·한 줄 설명"><Text value={f.k} onChange={v => up({ k: v })} placeholder="예: 전시 + 쇼핑" /></Field>
       <Field label="영업시간"><Text value={f.h} onChange={v => up({ h: v })} placeholder="예: 10:00~19:00 · 무휴" /></Field>

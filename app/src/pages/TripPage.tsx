@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
+import { themesOf, api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
 import { TripSheet } from '../components/TripForm'
@@ -51,6 +51,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [day, setDay] = useState('')
   const [area, setArea] = useState('전체')
   const [placeArea, setPlaceArea] = useState('전체')
+  const [theme, setTheme] = useState('')   // 갈 곳 테마. 지역과 겹쳐서 거름
   const [lib, setLib] = useState<LibCol | null>(null)   // [모아보기에서 가져오기]
   const [keep, setKeep] = useState<Drop | null>(null)   // 던져둔 글 [남기기]
   const closeKeep = useCallback(() => setKeep(null), [])
@@ -110,7 +111,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
-        <Route path="places" element={<PlacesView places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
+        <Route path="places" element={<PlacesView places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} theme={theme} setTheme={setTheme} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
@@ -135,7 +136,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {edit?.col === 'plan' && <PlanEditor tripId={tripId} item={editItem(c.plan)} days={days} defaultDay={curDay || today} plan={c.plan} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'food' && <FoodEditor item={editItem(c.food)} areas={foodAreas.length ? foodAreas : uniq([t.city, '기타'])} food={c.food}
         defaultArea={area !== '전체' ? area : foodAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
-      {edit?.col === 'places' && <PlaceEditor item={editItem(c.places)} groups={groups} areas={placeAreas.length ? placeAreas : uniq([t.city, '기타'])} places={c.places}
+      {edit?.col === 'places' && <PlaceEditor item={editItem(c.places)} draft={c.places.some(p => themesOf(p).includes(theme)) ? { th: [theme] } : undefined} groups={groups} areas={placeAreas.length ? placeAreas : uniq([t.city, '기타'])} places={c.places}
         defaultArea={placeAreas.includes(placeArea) ? placeArea : placeAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
     </div>
   )
@@ -241,19 +242,24 @@ function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
 }
 
 /* ---------- 갈 곳 ---------- */
-function PlacesView({ places, areas, area, setArea, onAreas, onEdit, onReorder }: {
-  places: Place[]; areas: string[]; area: string; setArea: (a: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Place[]) => void
+function PlacesView({ places, areas, area, setArea, theme, setTheme, onAreas, onEdit, onReorder }: {
+  places: Place[]; areas: string[]; area: string; setArea: (a: string) => void; theme: string; setTheme: (t: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Place[]) => void
 }) {
   const cur = area === '전체' || areas.includes(area) ? area : '전체'
+  const inArea = cur === '전체' ? places : places.filter(p => (p.area || '기타') === cur)
+  const themes = uniq(places.flatMap(themesOf)), th = themes.includes(theme) ? theme : ''
   const groups = useMemo(() => {
     const m = new Map<string, Place[]>()
-    for (const p of places) { if (cur !== '전체' && (p.area || '기타') !== cur) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
+    for (const p of places) { if ((cur !== '전체' && (p.area || '기타') !== cur) || (th && !themesOf(p).includes(th))) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
     return [...m.entries()].sort((a, b) => +(b[0] === cur) - +(a[0] === cur))   // 제목을 생략하는 묶음은 맨 위로 (다른 묶음 밑에 붙어 보이지 않게)
-  }, [places, cur])
+  }, [places, cur, th])
   const plain = (g: string) => g === cur || (groups.length === 1 && g === '그 외')   // 탭 이름과 같거나 묶음을 안 쓰면 작은 제목 생략
   return <>
     <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />
-    {!groups.length && <div className="card empty">{places.length ? `${cur}에는 아직 갈 곳이 없어요.` : '아직 갈 곳이 없어요.'} 아래 [장소 추가]로 넣어요.</div>}
+    {themes.length > 0 && <div className="chips scroll sub-chips" role="group" aria-label="테마">
+      {themes.map(x => <button key={x} type="button" className="chip sm" aria-pressed={x === th} onClick={() => setTheme(x === th ? '' : x)}># {x} <span className="sub">{inArea.filter(p => themesOf(p).includes(x)).length}</span></button>)}
+    </div>}
+    {!groups.length && <div className="card empty">{places.length ? `${[cur === '전체' ? '' : cur, th].filter(Boolean).join(' · ')}에는 아직 갈 곳이 없어요.` : '아직 갈 곳이 없어요.'} 아래 [장소 추가]로 넣어요.</div>}
     {groups.map(([g, ps]) => (
     <section key={g}>
       {!plain(g) && <h2 className="sec-h">{g}</h2>}
@@ -264,6 +270,7 @@ function PlacesView({ places, areas, area, setArea, onAreas, onEdit, onReorder }
               <EditBtn onClick={() => onEdit(p.id)} />
               <div className="spot-h"><h3>{p.n}{p.tag && <span className="tag">{p.tag}</span>}</h3>{p.res && <span className="pill">{p.res}</span>}</div>
               <div className="muted small">{[p.area !== g || plain(g) ? p.area : '', p.k].filter(Boolean).join(' · ')}{p.u && <span className="tag warn">영업 확인 필요</span>}<AsOf at={p.asOf} /></div>
+              {themesOf(p).length > 0 && <div className="pills">{themesOf(p).map(x => <span key={x} className="pill"># {x}</span>)}</div>}
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
               <SpotLinks q={p.q} links={p.links} link={p.link} />
