@@ -7,14 +7,14 @@ import { shotTiles } from '../images'
 import type { Op } from '../outbox'
 import type { Expense } from '../useList'
 import { newId } from '../useTrip'
-import { todayLocal } from '../util'
+import { md, todayLocal } from '../util'
 import { fmt } from './calc'
 import { receiptError } from './receipt'
 
 type Raw = { store: string; storeKo: string; date: string; time: string; amount: number; kind: 'pay' | 'transfer' | 'refund' | 'in' | 'closed'; cat: string }
 type Tile = { image: string; today: string }
 type Pick = 'shared' | 'mine' | 'skip'
-type Row = Raw & { id: string; key: string; day: string; why: string }
+type Row = Raw & { id: string; key: string; day: string; why: string; out: boolean }   // why = '빼기'로 시작하는 이유, out = 여행 날짜 밖
 export const MAX_SHOTS = 5
 const DAY = 864e5, PICKS: [Pick, string][] = [['shared', '공용'], ['mine', '내 것'], ['skip', '빼기']]
 
@@ -40,13 +40,13 @@ export function PaySheet({ files, tripId, me, active, cur, days, fallback, scope
   const [got, setGot] = useState<(Raw[] | null)[]>([]), [tiles, setTiles] = useState<Tile[]>([]), [busy, setBusy] = useState('사진을 준비하는 중…'), [err, setErr] = useState('')
   const [picks, setPicks] = useState<Record<string, Pick>>({}), started = useRef(false)
 
-  const read = useCallback(async (ts: Tile[], old: (Raw[] | null)[]) => {
+  const read = useCallback(async (ts: Tile[], old: (Raw[] | null)[]) => {   // 시각이 가려진 줄의 날짜는 AI 의 짐작이라 버림
     const out = ts.map((_, i) => old[i] || null), todo = ts.map((_, i) => i).filter(i => !out[i]); let done = 0, bad = ''
     const step = () => setBusy(`결제 내역을 읽는 중… ${done}/${todo.length}`)
     step(); setErr('')
     const queue = todo.slice(), work = async () => {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
-        try { const { payments: p } = await api<{ payments: { isPay: boolean; rows: Raw[] } }>('payments', { tripId, ...ts[i] }, 40000); out[i] = p.rows } catch (e) { bad = receiptError(e).replace('영수증을 못 읽었어요. 직접 넣어주세요', '잠시 뒤 다시 읽어 보세요') }
+        try { const { payments: p } = await api<{ payments: { isPay: boolean; rows: Raw[] } }>('payments', { tripId, ...ts[i] }, 40000); out[i] = p.rows.map(x => x.time ? x : { ...x, date: '' }) } catch (e) { bad = receiptError(e).replace('영수증을 못 읽었어요. 직접 넣어주세요', '잠시 뒤 다시 읽어 보세요') }
         done++; step()
       }
     }
@@ -65,10 +65,10 @@ export function PaySheet({ files, tripId, me, active, cur, days, fallback, scope
 
   const { rows, dropped } = useMemo(() => {
     const all = merge(got), mine = expenses.filter(e => (e.payer === me || (e.payKey && e.by === me)) && e.cur === cur), used = new Set<string>()
-    const toDay = (d: string) => days.includes(d) ? d : !d ? fallback : days[1] && d < days[1] ? 'pre' : fallback
+    const first = days[1], toDay = (d: string) => !d ? fallback : first && d < first ? 'pre' : d   // 여행 뒤 결제는 실제 날짜 그대로
     const take = (f: (e: Expense) => boolean) => { const e = mine.find(x => !used.has(x.id) && f(x)); if (e) used.add(e.id); return e }
     const seen = new Map<string, number>()
-    const base = all.filter(x => x.kind === 'pay' || x.kind === 'transfer').map(x => { const key = keyOf(x), n = seen.get(key) || 0; seen.set(key, n + 1); return { ...x, key, id: key + '#' + n, day: toDay(x.date), why: '' } })
+    const base = all.filter(x => x.kind === 'pay' || x.kind === 'transfer').map(x => { const key = keyOf(x), n = seen.get(key) || 0; seen.set(key, n + 1); return { ...x, key, id: key + '#' + n, day: toDay(x.date), why: '', out: !!first && !!x.date && !days.includes(x.date) } })
     const back = all.filter(x => x.kind === 'refund')
     base.forEach(x => { if (take(e => e.payKey === x.key)) x.why = '이미 등록했어요' })   // 정확히 같은 것부터 짝을 지은 뒤 비슷한 것
     base.forEach(x => {
@@ -77,6 +77,9 @@ export function PaySheet({ files, tripId, me, active, cur, days, fallback, scope
       if (i >= 0) { back.splice(i, 1); x.why = '환불된 결제예요' }
       else if (like) x.why = `같은 금액이 이미 있어요: ${like.title || '지출'}`
       else if (x.kind === 'transfer') x.why = '사람에게 보낸 돈이에요'
+      else if (!x.date || !x.time) x.why = '날짜가 가려져 있어요. 그 줄이 다 보이게 다시 캡처해 주세요'
+      else if (x.out) x.why = '여행 날짜가 아니에요'
+      if (x.out && x.why !== '여행 날짜가 아니에요') x.out = false   // 다른 이유가 있으면 [모두 …]로도 안 켜짐
     })
     return { rows: base as Row[], dropped: all.length - base.length }
   }, [got, expenses, me, cur, days, fallback])
@@ -87,7 +90,7 @@ export function PaySheet({ files, tripId, me, active, cur, days, fallback, scope
     const now = Date.now()
     const ops: Op[] = on.map((x, i) => {
       const priv = pickOf(x) === 'mine', at = x.date && x.time ? Date.parse(`${x.date}T${x.time}:00`) : NaN, title = (x.storeKo || x.store || '결제').trim()
-      return { op: 'set', col: 'expenses', id: newId(), data: { title, amount: x.amount, cur, day: x.day, cat: x.cat, memo: x.store && x.store !== title ? x.store : '', links: [], ts: at || now - i, items: null, autoSum: true, payKey: x.key, custom: null,
+      return { op: 'set', col: 'expenses', id: newId(), data: { title, amount: x.amount, cur, day: x.day, cat: x.cat, memo: [x.store !== title && x.store, x.day === 'pre' && x.date && `${md(x.date)} 결제`].filter(Boolean).join(' · '), links: [], ts: at || now - i, items: null, autoSum: true, payKey: x.key, custom: null,
         ...(priv ? { owner: me, payer: me, parts: [me] } : { owner: null, payer: me, parts: active, settled: false, settledBy: null, settleId: null }) } }
     })
     onSave(ops, `${ops.length}건을 등록했어요`, () => onSave(ops.map(o => ({ op: 'delete', col: o.col, id: o.id })), '되돌렸어요'))
@@ -101,11 +104,12 @@ export function PaySheet({ files, tripId, me, active, cur, days, fallback, scope
     {!busy && !err && !rows.length && <p className="muted">등록할 결제를 못 찾았어요. 알리페이나 위챗의 거래 내역(账单) 화면을 캡처해서 골라 주세요.</p>}
     {!busy && rows.length > 0 && <>
       <p className="hint">공용은 내가 내고 {active.length}명이 나누는 것으로 들어가요. 나눌 사람은 저장한 뒤 그 지출을 눌러 바꿀 수 있어요.{dropped > 0 && ` 환불·입금·취소 ${dropped}건은 뺐어요.`}</p>
-      <div className="pay-all"><span>한꺼번에</span>{PICKS.map(([p, l]) => <button key={p} type="button" className="chip" onClick={() => setPicks(Object.fromEntries(rows.filter(x => p === 'skip' || !x.why).map(x => [x.id, p])))}>모두 {l}</button>)}</div>
+      {rows.every(x => x.why) && rows.some(x => x.out) && <div className="card pay-err"><p>여행 날짜({md(days[1])} ~ {md(days[days.length - 1])})에 쓴 결제가 없어서 모두 빼 뒀어요. 그래도 넣으려면 아래에서 골라 주세요.</p></div>}
+      <div className="pay-all"><span>한꺼번에</span>{PICKS.map(([p, l]) => <button key={p} type="button" className="chip" onClick={() => setPicks(Object.fromEntries(rows.filter(x => p === 'skip' || !x.why || x.out).map(x => [x.id, p])))}>모두 {l}</button>)}</div>
       {groups.map(g => <section key={g}>
         <div className="xday"><h3>{dayLabel(g)}</h3></div>
         <div className="card xlist">{rows.filter(x => x.day === g).map(x => { const p = pickOf(x); return <div key={x.id} className={'pay-r' + (p === 'skip' ? ' off' : '')}>
-          <div className="pay-t"><span><b>{x.storeKo || x.store}</b><small>{[x.time, x.cat, x.store !== x.storeKo && x.store].filter(Boolean).join(' · ')}</small>{x.why && <small className="me">{x.why}</small>}</span><b className="xamt">{fmt(x.amount, cur)}</b></div>
+          <div className="pay-t"><span><b>{x.storeKo || x.store}</b><small>{[[x.date && md(x.date), x.time].filter(Boolean).join(' '), x.cat, x.store !== x.storeKo && x.store].filter(Boolean).join(' · ')}</small>{x.why && <small className="me">{x.why}</small>}</span><b className="xamt">{fmt(x.amount, cur)}</b></div>
           <div className="seg" role="group" aria-label={`${x.storeKo || x.store} 나누기`}>{PICKS.map(([k, l]) => <button key={k} type="button" aria-pressed={p === k} onClick={() => setPicks(o => ({ ...o, [x.id]: k }))}>{l}</button>)}</div>
         </div> })}</div>
       </section>)}

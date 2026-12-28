@@ -460,4 +460,4 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .pay-t .xamt { flex: none; font-size: 16px; }
 .pay-f { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .pay-f .btn { flex: none; }
-.pay-err { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.pay-err { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; }
