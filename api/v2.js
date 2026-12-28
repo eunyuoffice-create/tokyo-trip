@@ -41,9 +41,10 @@ import { readReceipt, usageOf, bumpUsage } from './_lib/receipt.js';
 import { migrateLegacy } from './_lib/migrate.js';
 export const config = { maxDuration: 30 };
 
-const TRIP_COLS = new Set(['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers']);
+const TRIP_COLS = new Set(['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers', 'drops']);
 const CONTENT_COLS = ['plan', 'food', 'places', 'meta'];
-const LIST_COLS = ['expenses', 'transfers', 'memos', 'meta'];
+const LIST_COLS = ['expenses', 'transfers', 'memos', 'meta', 'drops'];
+const DROP_DAYS = 7;   // 던져두기: 마지막 새 글·♡(서버 시각 upd) 뒤 이만큼 지나면 모두 지움
 const PRIVATE_COLS = new Set(['expenses', 'memos']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;   // userId·tripId (토큰·컬렉션 이름에 들어가므로 좁게)
@@ -396,10 +397,12 @@ export default async function handler(req, res) {
     if (action === 'list') {
       const t2 = await refreshRate(db, tripId, trip);
       const joins = canAccept(trip, userId, user) ? await joinsOf(db, tripId, trip, await usersMap(db)) : undefined;   // 신청은 바뀐 게 없다는 답에도 늘 같이
-      const v = 'l' + me + ':' + await db.version(LIST_COLS.map(c => tcol(tripId, c)));
+      const v = 'l' + me + ':' + Math.floor(Date.now() / 864e5) + ':' + await db.version(LIST_COLS.map(c => tcol(tripId, c)));
       if (body.v && body.v === v) return ok(res, { unchanged: true, v, me, joins, rate: rateOf(t2) });
       const out = {};
       for (const col of LIST_COLS) { out[col] = {}; for (const r of await db.all(tcol(tripId, col))) if (visible(col, r.data)) out[col][r.id] = r.data; }
+      const drops = Object.entries(out.drops);
+      if (drops.length && Date.now() - Math.max(...drops.map(([, d]) => +d.upd || 0)) > DROP_DAYS * 864e5) { out.drops = {}; for (const [id, d] of drops) await delDrop(db, tripId, id, d); }
       return ok(res, { v, me, joins, rate: rateOf(t2), ...out, ts: Date.now() });
     }
 
@@ -414,6 +417,11 @@ export default async function handler(req, res) {
         const col = op.col === 'images' ? 'images' : tcol(tripId, op.col), id = String(op.id);
         const existing = await db.get(col, id);
         if (existing && !visible(op.col, existing)) return fail(res, 403, 'forbidden');
+        if (op.col === 'drops' && existing) {   // 글은 쓴 사람만 고치고 지움. 다른 사람은 자기 ♡ 와 [남기기] 표시만
+          const mine = existing.by === by, keys = Object.keys(op.data || {});
+          if (!mine && (op.op !== 'update' || !keys.every(k => k === 'kept' || k === 'keepImg' || (me !== null && k === 'h' + me)))) return fail(res, 403, 'forbidden');
+          if (op.op === 'delete') { await delDrop(db, tripId, id, existing); continue; }
+        }
         if (op.op === 'delete') { await db.del(col, id); continue; }
         const data = (op.data && typeof op.data === 'object' && !Array.isArray(op.data)) ? op.data : {};
         if (PRIVATE_COLS.has(op.col)) {
@@ -432,6 +440,11 @@ export default async function handler(req, res) {
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e && e.message || e) });
   }
+}
+/* 던져둔 글 지우기. 사진은 다른 글로 옮기지 않았을 때만 같이 지움 */
+async function delDrop(db, tripId, id, d) {
+  await db.del(tcol(tripId, 'drops'), id);
+  if (d.img && !d.keepImg && /^im-/.test(String(d.img))) await db.del('images', String(d.img));
 }
 function parseBody(b) {
   if (!b) return {};

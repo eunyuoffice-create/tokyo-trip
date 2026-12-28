@@ -1,7 +1,7 @@
 // 예시 여행(/t/example): 처음 온 사람이 화면을 구경하는 용도. 서버와 저장소를 전혀 안 쓰고, 고쳐도 화면에서만 바뀌었다가 나가면 처음으로 돌아감.
 // 가게·예약 번호 등은 지어낸 것. 날짜는 늘 오늘 시작이라 '여행 중' 화면으로 보임.
 import type { Content, Food, Member, Place, PlanItem, Trip } from './api'
-import type { Expense, ListData, Memo, Transfer } from './useList'
+import type { Drop, Expense, ListData, Memo, Transfer } from './useList'
 
 export const DEMO = 'example'
 export const isDemo = (tripId: unknown) => tripId === DEMO
@@ -12,7 +12,7 @@ export const DEMO_TIPS: Record<string, string> = {
   '': '날짜를 눌러 하루 일정을 봐요. 연필로 고치고, 길게 눌러 끌면 순서가 바뀌어요.',
   food: '가고 싶은 식당을 지역별로 모아 둬요. [지도]를 누르면 구글맵이 열려요.',
   places: '가고 싶은 곳을 지역별로 모아 둬요.',
-  memo: '내 메모는 나만, 공용 메모는 같이 보고 체크해요. 아래 [여행 정보]에서 디저트 체크리스트를 눌러 보세요.',
+  memo: '[던져두기]에 후보를 올려 두고, 정하면 [남기기]로 옮겨요. 내 메모는 나만, 공용 메모는 같이 보고 체크해요. 아래 [여행 정보]에서 디저트 체크리스트를 눌러 보세요.',
   ledger: '공용 지출을 넣으면 누가 얼마를 줘야 하는지 계산돼요. 개인 지출은 나만 보여요. 사진이 붙은 지출을 누르면 영수증을 볼 수 있어요.',
 }
 
@@ -121,5 +121,10 @@ export function demoList(): ListData {
     { id: 'e15', ...mine, title: '여행자 보험', amount: 12000, cur: 'KRW', day: 'pre', cat: '기타', ts: now - 6000 },
   ]
   const transfers: Transfer[] = []
-  return { v: '', me: 0, memos, expenses, transfers, rate: { value: 9.5, manual: true, date: '' }, meta: {}, at: now }
+  const drops: Drop[] = [
+    { id: 'd1', by: 1, at: now - 40 * 6e4, text: '난바역 앞 호텔 3박 42만원, 조식 있음\nhttps://example.com/hotel-namba', h0: true, h1: true },
+    { id: 'd2', by: 0, at: now - 5 * 36e5, text: '우메다 쪽은 더 싼데 역에서 10분 걸어야 해\nhttps://example.com/hotel-umeda' },
+    { id: 'd3', by: 1, at: now - 26 * 36e5, text: '여기 타코야키 줄 길대. 가 볼까?', h0: true, kept: '맛집' },
+  ]
+  return { v: '', me: 0, memos, expenses, transfers, drops, rate: { value: 9.5, manual: true, date: '' }, meta: {}, at: now }
 }

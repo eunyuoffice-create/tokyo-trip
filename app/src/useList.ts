@@ -25,16 +25,18 @@ export type Expense = {
   receipt?: string | null; items?: ExpItem[] | null; rcTotal?: number | null; autoSum?: boolean | null; rcNote?: string | null
 }
 export type Transfer = { id: string; from: number; to: number; amount: number; cur: string; memo?: string; ts?: number; kind?: string; n?: number; closed?: string | null }
+/** 던져두기 글. h<멤버 번호> = ♡, kept = 남긴 곳 */
+export type Drop = { id: string; text?: string; img?: string; by?: number | string | null; at: number; upd?: number; kept?: string; keepImg?: boolean; [heart: `h${number}`]: boolean | undefined }
 export type Rate = { value: number | null; manual: boolean; date: string }
 export type Join = { id: string; name: string }
-export type ListData = { joins?: Join[]; v: string; me: number | null; memos: Memo[]; expenses: Expense[]; transfers: Transfer[]; rate?: Rate; meta: Record<string, unknown>; at: number }
+export type ListData = { joins?: Join[]; v: string; me: number | null; memos: Memo[]; expenses: Expense[]; transfers: Transfer[]; drops?: Drop[]; rate?: Rate; meta: Record<string, unknown>; at: number }
 
-const COLS = ['memos', 'expenses', 'transfers'] as const
+const COLS = ['memos', 'expenses', 'transfers', 'drops'] as const
 const key = (tripId: string) => 'v2_list_' + tripId
 const toList = <T,>(o: Record<string, object> | undefined) => Object.entries(o || {}).map(([id, d]) => ({ id, ...d }) as T)
 
 export function applyListOps(d: ListData, ops: Op[]): ListData {
-  const next = { ...d, memos: d.memos.slice(), expenses: d.expenses.slice(), transfers: d.transfers.slice() }
+  const next = { ...d, memos: d.memos.slice(), expenses: d.expenses.slice(), transfers: d.transfers.slice(), drops: (d.drops || []).slice() }
   for (const op of ops) {
     if (!(COLS as readonly string[]).includes(op.col)) continue
     const list = next[op.col as typeof COLS[number]] as { id: string }[]
@@ -48,10 +50,10 @@ export function applyListOps(d: ListData, ops: Op[]): ListData {
 
 async function fetchList(tripId: string): Promise<ListData> {
   const prev = cache.get<ListData>(key(tripId))
-  type Raw = { joins?: Join[]; unchanged?: boolean; v: string; rate?: Rate; me: number | null; memos: Record<string, object>; expenses: Record<string, object>; transfers: Record<string, object>; meta: Record<string, unknown> }
+  type Raw = { joins?: Join[]; unchanged?: boolean; v: string; rate?: Rate; me: number | null; memos: Record<string, object>; expenses: Record<string, object>; transfers: Record<string, object>; drops?: Record<string, object>; meta: Record<string, unknown> }
   const j = await api<Raw>('list', { tripId, v: prev?.v })
   if (j.unchanged && prev) { const n = { ...prev, joins: j.joins, rate: j.rate, at: Date.now() }; cache.set(key(tripId), n); return n }
-  const n: ListData = { v: j.v, me: j.me, joins: j.joins, rate: j.rate, memos: toList<Memo>(j.memos), expenses: toList<Expense>(j.expenses), transfers: toList<Transfer>(j.transfers), meta: j.meta || {}, at: Date.now() }
+  const n: ListData = { v: j.v, me: j.me, joins: j.joins, rate: j.rate, memos: toList<Memo>(j.memos), expenses: toList<Expense>(j.expenses), transfers: toList<Transfer>(j.transfers), drops: toList<Drop>(j.drops as Record<string, object>), meta: j.meta || {}, at: Date.now() }
   cache.set(key(tripId), n)
   return n
 }

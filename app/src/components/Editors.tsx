@@ -104,14 +104,15 @@ export function AreasEditor({ col, areas, food, places, onSave, onClose }: { col
 }
 
 /* ---------- 맛집 ---------- */
-export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, lib }: { lib?: LibEdit
+export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, lib, draft }: { lib?: LibEdit; draft?: Partial<Food>   // draft = 새로 쓸 때 미리 채울 내용
   item: Food | null; areas: string[]; food: Food[]; defaultArea: string; onSave: Save; onClose: () => void
 }) {
   const toast = useToast()
+  const init: Partial<Food> | null | undefined = item || draft
   const [f, setF] = useState(() => ({
-    n: item?.n || '', a: item?.a || defaultArea, t: item?.t || '', k: item?.k || '', pr: item?.pr || '', h: item?.h || '', closed: item?.closed || '',
-    s: item?.s ? String(item.s) : '', note: item?.note || '', tag: item?.tag || '', q: item?.q || '', reg: !item?.nolib, city: item?.city || lib?.city || '',
-    links: (item?.links?.length ? item.links : item?.link ? [{ l: '링크', u: item.link }] : []) as Link[],
+    n: init?.n || '', a: init?.a || defaultArea, t: init?.t || '', k: init?.k || '', pr: init?.pr || '', h: init?.h || '', closed: init?.closed || '',
+    s: init?.s ? String(init.s) : '', note: init?.note || '', tag: init?.tag || '', q: init?.q || '', reg: !init?.nolib, city: init?.city || lib?.city || '',
+    links: (init?.links?.length ? init.links : init?.link ? [{ l: '링크', u: init.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   function submit(e: React.FormEvent) {
@@ -149,14 +150,15 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, li
 }
 
 /* ---------- 갈 곳 ---------- */
-export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, onClose, lib }: { lib?: LibEdit
+export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, onClose, lib, draft }: { lib?: LibEdit; draft?: Partial<Place>   // draft = 새로 쓸 때 미리 채울 내용
   item: Place | null; groups: string[]; areas: string[]; places: Place[]; defaultArea: string; onSave: Save; onClose: () => void
 }) {
   const toast = useToast()
+  const init: Partial<Place> | null | undefined = item || draft
   const [f, setF] = useState(() => ({
-    n: item?.n || '', g: item?.g || '그 외', area: item?.area || defaultArea, k: item?.k || '', h: item?.h || '', res: item?.res || '',
-    loc: item?.loc || '', tag: item?.tag || '', q: item?.q || '', u: !!item?.u, reg: !item?.nolib, city: item?.city || lib?.city || '',
-    links: (item?.links?.length ? item.links : item?.link ? [{ l: '링크', u: item.link }] : []) as Link[],
+    n: init?.n || '', g: init?.g || '그 외', area: init?.area || defaultArea, k: init?.k || '', h: init?.h || '', res: init?.res || '',
+    loc: init?.loc || '', tag: init?.tag || '', q: init?.q || '', u: !!init?.u, reg: !init?.nolib, city: init?.city || lib?.city || '',
+    links: (init?.links?.length ? init.links : init?.link ? [{ l: '링크', u: init.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   function submit(e: React.FormEvent) {

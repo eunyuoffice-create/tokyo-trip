@@ -403,3 +403,20 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .can-edit .lib-h { padding-right: 34px; }
 .lib-hint { padding: 9px 12px; border-radius: 10px; background: var(--chip); color: var(--fg); }
 .grid.one { grid-template-columns: minmax(0, 1fr); }   /* 모아보기 정보: 글이라 넓은 화면에서도 한 줄에 하나 */
+
+/* ---------- 던져두기 ---------- */
+.drops { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 18px; }
+.drops-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px; }
+.drops-h h3 { font-size: 15px; }
+.drop, .drop-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 14px; }
+.drop-new textarea { width: 100%; padding: 6px 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; line-height: 1.5; resize: none; outline: none; }
+.drop-new:focus-within { border-color: var(--accent); }
+.drop-w { font-size: 13.5px; }
+.drop-t { font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
+.drop-f { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.drop-b { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.heart { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 36px; padding: 0 8px 0 0; border: 0; background: none; color: var(--muted); font-size: 16px; font-weight: 700; }
+.heart.on { color: var(--accent); }
+.heart small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; font-weight: 500; }
+.dot { position: relative; }
+.dot i { position: absolute; top: 1px; right: -9px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

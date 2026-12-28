@@ -128,9 +128,9 @@ function OneImage({ tripId, value, onChange }: { tripId: string; value: string; 
 }
 
 /** lib: 모아보기에서 연 것. mine 이면 나라를 직접 정하고 지울 수 있음 */
-export function InfoEditor({ tripId, memo, type: newType, onSave, onClose, lib }: { lib?: { mine: boolean; hint?: string; country?: string; countries: string[] }; tripId: string; memo: Memo | null; type: 'doc' | 'flight' | 'hotel' | 'move'; onSave: Save; onClose: () => void }) {
+export function InfoEditor({ tripId, memo, type: newType, onSave, onClose, lib, draft }: { draft?: Memo; lib?: { mine: boolean; hint?: string; country?: string; countries: string[] }; tripId: string; memo: Memo | null; type: 'doc' | 'flight' | 'hotel' | 'move'; onSave: Save; onClose: () => void }) {
   const toast = useToast(); const isNew = !memo
-  const base = memo ? infoDocOf(memo) : null
+  const base = memo ? infoDocOf(memo) : draft || null   // draft = 새로 쓸 때 미리 채울 내용
   const type = (base?.type as 'doc' | 'flight' | 'hotel') || (newType === 'move' ? 'doc' : newType)
   const [title, setTitle] = useState(base?.title || ''); const [tag, setTag] = useState(base?.tag || '')
   const [cover, setCover] = useState(base?.cover || ''); const [body, setBody] = useState(base?.body || ''); const [links, setLinks] = useState<Link[]>(base?.links || [])
