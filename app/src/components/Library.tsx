@@ -1,7 +1,7 @@
 // 모아보기 화면(내 여행)과 [지난 여행에서 가져오기] 시트(여행 안)
 import { useCallback, useMemo, useState } from 'react'
 import { type ApiError, type Food, type Place, type Trip } from '../api'
-import { addedCheck, cityOf, copyOps, countryOf, editOps, libItems, MY, norm, undoOps, useLibrary, type LibCol, type LibItem } from '../library'
+import { addedCheck, cityOf, copyOps, countryOf, editable, editOps, libItems, MY, norm, undoOps, useLibrary, type LibCol, type LibItem } from '../library'
 import { InfoBody } from '../memo/cards'
 import { InfoEditor } from '../memo/editors'
 import { FoodEditor, PlaceEditor, type LibEdit } from './Editors'
@@ -44,8 +44,8 @@ function Browser({ items, col, setCol, home, picked, setPicked, isAdded = none, 
     </>}
     {!list.length && <div className="card empty">{word ? '찾는 곳이 없어요.' : `모인 ${NAME[col]}${col === 'memos' ? '가' : '이'} 없어요.`}</div>}
     {free.length > 1 && <button type="button" className="lib-all" onClick={() => toggle(free, !all)}>{all ? '보이는 것 모두 빼기' : `보이는 ${free.length}개 모두 고르기`}</button>}
-    <div className="grid">{list.map(x => { const added = isAdded(x), on = picked.has(x.key) && !added; return <article key={x.key} className={'card spot lib-it' + (on ? ' on' : '') + (onEdit ? ' can-edit' : '')}>
-      {onEdit && <EditBtn onClick={() => onEdit(x)} />}
+    <div className="grid">{list.map(x => { const added = isAdded(x), on = picked.has(x.key) && !added; return <article key={x.key} className={'card spot lib-it' + (on ? ' on' : '') + (onEdit && editable(x) ? ' can-edit' : '')}>
+      {onEdit && editable(x) && <EditBtn onClick={() => onEdit(x)} />}
       <button type="button" className="lib-h" aria-pressed={on} disabled={added} onClick={() => toggle([x], !on)}>
         <span className={'cbox' + (on ? ' on' : '')} aria-hidden="true">{on ? '✓' : ''}</span><b>{x.d.n}{x.d.tag && <span className="tag">{x.d.tag}</span>}</b>{added && <span className="pill">담음</span>}
       </button>
@@ -99,7 +99,7 @@ export function LibraryView({ trips }: { trips: Trip[] }) {
         const all = editOps(x, ops[0].data || {}), off = all.filter(o => o.op.data?.nolib === true); let queued = false
         for (const o of all) if (await send(o.trip, [o.op]) === 'queued') queued = true
         if (queued) toast('연결되면 자동으로 저장해요')
-        else if (off.length) toast('모아보기에서 뺐어요. 여행에는 그대로 있어요', () => { Promise.all(off.map(o => send(o.trip, [{ ...o.op, data: { nolib: false } }]))).then(() => load()).catch(e => toast(failMsg(e, '되돌리지'))) })
+        else if (off.length) toast(items.find(i => i.key === x.key)?.src.some(s => s.other) ? '내 여행 것은 뺐어요. 다른 사람이 등록한 것은 계속 보여요' : '모아보기에서 뺐어요. 여행에는 그대로 있어요', () => { Promise.all(off.map(o => send(o.trip, [{ ...o.op, data: { nolib: false } }]))).then(() => load()).catch(e => toast(failMsg(e, '되돌리지'))) })
         else toast(all.length ? '수정했어요' : '바뀐 게 없어요')
       }
     } catch (e) { toast(failMsg(e, '저장하지')) }
@@ -107,14 +107,14 @@ export function LibraryView({ trips }: { trips: Trip[] }) {
   }
   const inCol = items.filter(x => x.col === col), names = (xs: string[]) => counts(xs.filter(c => c !== '도시 미정')).map(c => c[0])
   const mine = !ed?.x || ed.x.src.every(s => s.trip === MY), top = ed?.x?.src[0]
-  const hint = mine ? undefined : top!.trip === MY ? '직접 등록한 내용이 바뀌어요. 같은 곳이 있는 여행에는 이름·지역만 같이 바뀌어요.'
+  const hint = mine ? '가입한 사람 모두에게 보여요. 고치거나 지우는 건 쓴 사람만 할 수 있어요.' : top!.trip === MY ? '직접 등록한 내용이 바뀌어요. 같은 곳이 있는 여행에는 이름·지역만 같이 바뀌어요.'
     : `'${top!.title}'에 있는 내용이 바로 바뀌고, 같이 간 사람에게도 바뀐 내용이 보여요.${ed!.x!.src.length > 1 ? ' 같은 것이 있는 다른 여행에는 이름·지역만 같이 바뀌어요.' : ''}`
   const areasIn = (city: string) => { const a = names(inCol.filter(x => x.city === city).map(x => x.area)); return a.length ? a : ['기타'] }
   const le: LibEdit = { mine, hint, city: ed?.x?.city || ed?.city, cities: names(inCol.map(x => x.city)), areas: c => areasIn(mine ? c : ed!.x!.city) }
   const row = top?.row as (Food & Place) | undefined
   return <div className="lib-pad">
     <SyncLine err={err} />
-    <p className="muted small lib-tip">여행마다 모아 둔 곳과 정보예요. 골라서 다른 여행에 담거나 여기서 바로 써도 돼요.</p><Browser items={items} col={col} setCol={setCol} picked={picked} setPicked={setPicked} onAdd={at => setEd({ x: null, ...at })} onEdit={x => setEd({ x, city: x.city, area: x.area })} />
+    <p className="muted small lib-tip">가입한 사람들이 함께 모은 곳과 정보예요. 골라서 내 여행에 담거나 여기서 바로 써도 돼요.</p><Browser items={items} col={col} setCol={setCol} picked={picked} setPicked={setPicked} onAdd={at => setEd({ x: null, ...at })} onEdit={x => setEd({ x: editable(x), city: x.city, area: x.area })} />
     {ed && col === 'food' && <FoodEditor item={row || null} areas={[]} food={lib.food.filter(f => f.trip === MY)} defaultArea={ed.area || '기타'} lib={le} onSave={save} onClose={closeEd} />}
     {ed && col === 'places' && <PlaceEditor item={row || null} areas={[]} groups={[...new Set([...inCol.filter(x => x.city === le.city).map(x => x.d.g || '그 외'), '그 외'])]} places={lib.places.filter(p => p.trip === MY)} defaultArea={ed.area || '기타'} lib={le} onSave={save} onClose={closeEd} />}
     {ed && col === 'memos' && <InfoEditor tripId={top?.trip || MY} memo={(top?.row as Memo) || null} type="doc" lib={{ mine, hint: hint?.replace(/이름·지역/g, '제목'), country: le.city, countries: le.cities }} onSave={save} onClose={closeEd} />}

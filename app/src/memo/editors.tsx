@@ -215,7 +215,7 @@ export function InfoEditor({ tripId, memo, type: newType, onSave, onClose, lib }
       </>}
       {type !== 'doc' && <><Field label="메모"><Area value={body} onChange={setBody} min={88} placeholder={type === 'flight' ? '예약번호 안내, 전자신고 링크 등' : ''} /><FormatHelp /></Field>
         <Field label="링크"><LinksEditor value={links} onChange={setLinks} /></Field></>}
-      {canReg && <><Toggle label="모아보기에 등록" value={reg} onChange={setReg} /><p className="hint">켜 두면 모아보기에 모여서 다음 여행에도 쓸 수 있어요. 끄면 이 여행에서만 보여요.</p></>}
+      {canReg && <><Toggle label="모아보기에 등록" value={reg} onChange={setReg} /><p className="hint">켜 두면 모아보기에 올라가서 가입한 사람 모두 볼 수 있어요. 끄면 이 여행에서만 보여요.</p></>}
     </form>
   </Sheet>
 }

@@ -18,7 +18,7 @@ const req = <span className="req" aria-label="필수">*</span>
 
 /** 모아보기에서 연 편집 시트. mine = 여행에 안 속한 내 것(도시를 직접 정하고 지울 수 있음), hint = 여행에 있는 것을 고칠 때 안내 */
 export type LibEdit = { mine: boolean; hint?: string; city?: string; cities: string[]; areas: (city: string) => string[] }
-const LIB_HINT = '켜 두면 모아보기에 모여서 다음 여행에도 쓸 수 있어요. 끄면 이 여행에서만 보여요.'
+const LIB_HINT = '켜 두면 모아보기에 올라가서 가입한 사람 모두 볼 수 있어요. 끄면 이 여행에서만 보여요.'
 
 function Footer({ isNew, onDelete }: { isNew: boolean; onDelete?: () => void }) {
   return <div className="actions">

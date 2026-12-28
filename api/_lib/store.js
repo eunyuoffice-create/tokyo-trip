@@ -55,6 +55,7 @@ async function neonStore() {
       const rows = col ? await q(`SELECT col, id, data FROM ${T} WHERE col = $1`, [col]) : await q(`SELECT col, id, data FROM ${T}`);
       return rows.map(r => ({ col: r.col, id: r.id, data: r.data }));
     },
+    async allIn(cols) { return (await q(`SELECT col, id, data FROM ${T} WHERE col = ANY($1)`, [cols])).map(r => ({ col: r.col, id: r.id, data: r.data })); },
     async get(col, id) {
       const r = await q(`SELECT data FROM ${T} WHERE col = $1 AND id = $2`, [col, id]);
       if (r.length) return r[0].data;
@@ -98,6 +99,7 @@ async function fakeStore() {
   const boot = Date.now().toString(36); const ver = {}; const bump = c => { ver[c] = (ver[c] || 0) + 1; };
   return {
     async all(col) { return Object.entries(mem).filter(([k]) => !col || k.startsWith(col + '/')).map(([k, data]) => ({ col: k.split('/')[0], id: k.slice(k.indexOf('/') + 1), data })); },
+    async allIn(cols) { return (await Promise.all(cols.map(c => this.all(c)))).flat(); },
     async get(col, id) { return mem[key(col, id)] ?? null; },
     async put(col, id, data) { mem[key(col, id)] = data; bump(col); save(); },
     async patch(col, id, data) { const k = key(col, id); if (!(k in mem)) return false; mem[k] = { ...mem[k], ...data }; bump(col); save(); return true; },

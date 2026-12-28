@@ -8,7 +8,7 @@
 //                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
 //   joins/<tripId>:<userId>  { at }                 참가 신청 (수락·거절하면 지움)
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
-//   t:my-<userId>:<food|places|memos>   모아보기에 직접 쓴 것 (여행에 안 속함, 쓴 사람만 봄). 클라이언트는 tripId 'my' 로 부름
+//   t:my-<userId>:<food|places|memos>   모아보기에 직접 쓴 것 (여행에 안 속함. 모두 보고 쓴 사람만 고침). 클라이언트는 tripId 'my' 로 부름
 //   images/<id>         사진 (모든 여행 공용, id 는 무작위)
 //
 // 여행 안에서 '나'(me)는 trip.members 안의 순서 번호. 지출의 payer/parts/owner, 메모의 owner 가 이 번호라서
@@ -240,14 +240,32 @@ export default async function handler(req, res) {
 
     // 모아보기: 볼 수 있는 여행은 me 와 같은 규칙 (멤버인 여행, 관리자는 전부. 지운 여행 제외)
     if (action === 'library') {
-      const seen = (await db.all('trips')).filter(r => !r.data.deleted && (isAdmin || isIn(r.data, userId)));
-      const v = 'c' + createHash('sha256').update(JSON.stringify(seen.map(r => [r.id, r.data.title, r.data.city, r.data.country, r.data.start]))).digest('hex').slice(0, 12)
-        + await db.version(seen.flatMap(r => ['food', 'places', 'memos'].map(c => tcol(r.id, c))).concat(['food', 'places', 'memos'].map(c => tcol('my-' + userId, c))));
+      // 가입한 사람은 모든 여행에서 모인 것을 봄. 내가 없는 여행(other)은 여행 id(= 초대 링크)·이름·날짜와 등록 안 한 것을 보내지 않고, id 는 알아볼 수 없는 값으로 바꿈
+      const COLS = ['food', 'places', 'memos'], hide = s => 'x' + sign(secret, 'lib:' + s).slice(0, 16);
+      const [trips, users] = await Promise.all([db.all('trips'), usersMap(db)]);
+      const from = [
+        ...trips.filter(r => !r.data.deleted).map(({ id, data: d }) => isAdmin || isIn(d, userId)
+          ? { at: id, id, title: d.title || '', city: d.city || '', country: d.country || '', start: d.start || '' }
+          : { at: id, id: hide(id), title: '다른 사람의 여행', city: d.city || '', country: d.country || '', start: String(d.start || '').slice(0, 7), other: true }),
+        ...Object.keys(users).map(u => ({ at: 'my-' + u, id: u === userId ? 'my' : hide(u), title: u === userId ? '직접 등록' : '다른 사람이 등록', city: '', country: '', start: '', ...(u !== userId && { other: true }) })),
+      ];
+      const byCol = new Map(from.flatMap(f => COLS.map(c => [tcol(f.at, c), [c, f]])));
+      const v = 'd' + createHash('sha256').update(JSON.stringify(from)).digest('hex').slice(0, 12) + await db.version([...byCol.keys()]);
       if (body.v && body.v === v) return ok(res, { unchanged: true, v });
       const info = x => x.data.cat === 'info' && ownerOf(x.data) === null && !['flight', 'hotel'].includes(x.data.type) && x.data.kind !== 'move' && x.id !== 'note-move';
-      const rows = async col => (await Promise.all([...seen.map(r => [r.id, r.id]), ['my', 'my-' + userId]].map(async ([id, at]) => (await db.all(tcol(at, col))).filter(x => col !== 'memos' || info(x)).map(x => { const { by: _by, ...d } = x.data; return { ...d, id: x.id, trip: id }; })))).flat();
-      const [food, places, memos] = await Promise.all([rows('food'), rows('places'), rows('memos')]);
-      return ok(res, { v, food, places, memos, trips: [...seen.map(r => ({ id: r.id, title: r.data.title || '', city: r.data.city || '', country: r.data.country || '', start: r.data.start || '' })), { id: 'my', title: '직접 등록', city: '', country: '', start: '' }] });
+      const undone = xs => Array.isArray(xs) ? xs.map(b => b && typeof b === 'object' && 'done' in b ? { ...b, done: false } : b) : xs;
+      const out = { food: [], places: [], memos: [] }, used = new Set();
+      for (const x of await db.allIn([...byCol.keys()])) {
+        const [col, f] = byCol.get(x.col), { by: _by, ...d } = x.data;
+        if (col === 'memos' && !info(x)) continue;
+        if (f.other) {
+          if (d.nolib) continue;
+          if (/완료/.test(String(d.res || ''))) delete d.res;
+          if (col === 'memos') { d.blocks = undone(d.blocks); d.items = undone(d.items); }
+        }
+        used.add(f.id); out[col].push({ ...d, id: x.id, trip: f.id });
+      }
+      return ok(res, { v, ...out, trips: from.filter(f => !f.other || used.has(f.id)).map(({ at: _at, ...f }) => f) });
     }
 
     if (action === 'account') {

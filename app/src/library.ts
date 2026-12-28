@@ -7,14 +7,14 @@ import type { Memo } from './useList'
 import { newId } from './useTrip'
 
 export type LibCol = 'food' | 'places' | 'memos'
-export type LibTrip = { id: string; title: string; city: string; country: string; start: string }
+export type LibTrip = { id: string; title: string; city: string; country: string; start: string; other?: boolean }   // other = 내가 없는 여행: 보기·담기만 되고 id 는 진짜가 아님
 type Row = (Food | Place) & { trip: string; upd?: number }
 export type Library = { v: string; trips: LibTrip[]; food: (Food & { trip: string })[]; places: (Place & { trip: string })[]; memos?: (Memo & { trip: string; upd?: number })[] }
 /** 여러 여행에 있는 같은 곳은 하나로. from = 이 곳이 있는 여행 이름들 */
 export type LibItem = { key: string; col: LibCol; city: string; area: string; asOf: string; from: string[]; d: Food & Place; m?: Memo; text?: string
   src: Src[] }   // src = 이 곳이 들어 있는 원본들. 맨 앞이 지금 보여 주는 내용
-export type Src = { trip: string; title: string; row: { id: string } & Partial<Food & Place & Memo> }
-export const MY = 'my'   // 여행에 안 묶인, 모아보기에 직접 쓴 것 (나만 봄)
+export type Src = { trip: string; title: string; other?: boolean; row: { id: string } & Partial<Food & Place & Memo> }
+export const MY = 'my'   // 여행에 안 묶인, 모아보기에 직접 쓴 것 (모두 보고 나만 고침)
    // 정보 메모(m)는 city 자리에 나라, d 에는 제목만. text = 검색용 본문
 
 const KEY = 'v2_lib'
@@ -49,7 +49,7 @@ export function libItems(lib: Library, except = ''): LibItem[] {
     const { trip, upd = 0, ...d } = row, t = trips.get(trip); if (!t || trip === except || !d.n || d.nolib) continue
     const city = d.city || cityOf(t), area = areaOf(col, d), key = [col, city, norm(d.n), norm(area)].join('|')
     const now = month(Date.now()), start = t.start.slice(0, 7)
-    const it = { key, col, city, area, d: d as Food & Place, upd, from: [t.title], src: [{ trip, title: t.title, row: d }], asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
+    const it = { key, col, city, area, d: d as Food & Place, upd, from: [t.title], src: [{ trip, title: t.title, other: t.other, row: d }], asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
     add(it)
   }
   for (const { trip, upd = 0, ...m0 } of [...lib.memos || []].sort((a, b) => memoAt(b) - memoAt(a))) {   // 메모는 order 가 큰 게 위
@@ -57,11 +57,11 @@ export function libItems(lib: Library, except = ''): LibItem[] {
     const m = infoDocOf(m0), city = m.country || countryOf(t), key = ['memos', city, norm(m.title)].join('|')
     const now = month(Date.now()), start = t.start.slice(0, 7), n = (m.blocks || []).filter(b => b.k === 'item').length
     const text = [m.body, ...(m.blocks || []).flatMap(b => b.k === 'item' ? [b.title, b.desc] : [b.title, b.body])].filter(Boolean).join(' ')
-    const it = { key, col: 'memos' as const, city, area: '', asOf: m.asOf || (start && start < now ? start : upd ? month(upd) : now), from: [t.title], src: [{ trip, title: t.title, row: m0 }], upd, text, m: clean(m),
+    const it = { key, col: 'memos' as const, city, area: '', asOf: m.asOf || (start && start < now ? start : upd ? month(upd) : now), from: [t.title], src: [{ trip, title: t.title, other: t.other, row: m0 }], upd, text, m: clean(m),
       d: { id: m.id, n: m.title!, k: n ? `항목 ${n}개` : '', tag: dated(m.tag) ? '' : m.tag } as Food & Place }
     add(it)
   }
-  return [...out.values()]
+  return [...out.values()].map(x => ({ ...x, from: [...new Set([...x.src].sort((a, b) => +!!a.other - +!!b.other).map(s => s.title))] }))   // 내 여행 이름이 먼저
 }
 
 const memoAt = (m: Memo) => m.order || m.ts || 0
@@ -101,6 +101,9 @@ export function copyOps(items: LibItem[], target: { city: string; country: strin
   })
 }
 export const undoOps = (ops: Op[]): Op[] => ops.map(o => ({ op: 'delete', col: o.col, id: o.id }))
+
+/** 내가 고칠 수 있는 원본만 남긴 것. 없으면 null */
+export const editable = (x: LibItem): LibItem | null => { const src = x.src.filter(s => !s.other); return src.length ? { ...x, src } : null }
 
 /** 모아보기에서 고친 것을 원본에 저장할 명령. 바뀐 항목만 보내고, 같은 곳이 있는 다른 여행에는 이름·지역·등록 여부만 맞춤 (그래야 하나로 계속 합쳐짐) */
 export function editOps(x: LibItem, data: Record<string, unknown>): { trip: string; op: Op }[] {
