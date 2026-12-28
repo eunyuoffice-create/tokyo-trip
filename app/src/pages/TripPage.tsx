@@ -19,6 +19,8 @@ import { useList, type Drop } from '../useList'
 import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { DropDock, KeepSheet } from '../memo/Drops'
+import { norm } from '../library'
+import { ToPlanBtn, ToPlanSheet, type Pick } from '../components/ToPlan'
 import { dateRange, dday, dirUrl, md, todayLocal, weekday } from '../util'
 
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))]
@@ -55,6 +57,8 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [lib, setLib] = useState<LibCol | null>(null)   // [모아보기에서 가져오기]
   const [keep, setKeep] = useState<Drop | null>(null)   // 던져둔 글 [남기기]
   const closeKeep = useCallback(() => setKeep(null), [])
+  const [toPlan, setToPlan] = useState<Pick | null>(null)   // [+ 일정]
+  const closeToPlan = useCallback(() => setToPlan(null), [])
   const closeLib = useCallback(() => setLib(null), [])
   const [areaEdit, setAreaEdit] = useState<'food' | 'places' | null>(null)
   const closeAreas = useCallback(() => setAreaEdit(null), [])
@@ -64,6 +68,13 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
     try { const how = await write(ops); toast(how === 'queued' ? '연결되면 자동으로 저장해요' : msg) }
     catch (e) { toast((e as { code?: string }).code === 'forbidden' ? '수정 권한이 없어요' : '저장 실패 — 다시 시도해 주세요') }
   }, [write, toast])
+  const addToPlan = useCallback(async (op: Op, d: string) => {
+    setToPlan(null)
+    try {
+      const how = await write([op])
+      toast(how === 'queued' ? '연결되면 자동으로 저장해요' : `${md(d)} 일정에 넣었어요`, () => { save([{ op: 'delete', col: 'plan', id: op.id }], '뺐어요') })
+    } catch (e) { toast((e as { code?: string }).code === 'forbidden' ? '수정 권한이 없어요' : '저장 실패 — 다시 시도해 주세요') }
+  }, [write, toast, save])
   const reorder = useCallback((col: ColName, items: { id: string; order?: number }[]) => {
     const ops = reorderOps(col, items); if (ops.length) save(ops, '순서를 바꿨어요')
   }, [save])
@@ -110,8 +121,8 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {isDemo(tripId) && <div className="demo-bar"><div><b>예시예요 · 고쳐도 저장되지 않아요</b>{DEMO_TIPS[sub] && <p>{DEMO_TIPS[sub]}</p>}</div><Link to="/" className="btn sm">나가기</Link></div>}
       <Routes>
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
-        <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
-        <Route path="places" element={<PlacesView places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} theme={theme} setTheme={setTheme} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
+        <Route path="food" element={<FoodView plan={c.plan} onPlan={x => setToPlan({ col: 'food', x })} food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
+        <Route path="places" element={<PlacesView plan={c.plan} onPlan={x => setToPlan({ col: 'places', x })} places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} theme={theme} setTheme={setTheme} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
@@ -129,6 +140,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {te && <TripSheet trip={te.trip} users={te.users} onClose={closeTripEdit} onDeleted={() => { nav('/', { replace: true }); toast('여행을 지웠어요. 관리에서 되살릴 수 있어요') }} onUser={u => setTe(x => x && { ...x, users: [...x.users, u] })} onSaved={() => { setTe(null); setDay(''); toast('여행을 고쳤어요'); load(); L.load() }} />}
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {keep && <KeepSheet drop={keep} tripId={tripId} c={c} foodAreas={foodAreas} placeAreas={placeAreas} groups={groups} writeTrip={write} writeList={L.write} onClose={closeKeep} />}
+      {toPlan && <ToPlanSheet pick={toPlan} plan={c.plan} days={days} defaultDay={curDay} onSave={addToPlan} onClose={closeToPlan} />}
       {lib && <LibrarySheet col={lib} trip={t} list={lib === 'food' ? c.food : lib === 'places' ? c.places : L.d?.memos || []} write={lib === 'memos' ? L.write : write} onClose={closeLib} />}
       {areaEdit && <AreasEditor col={areaEdit} areas={areaEdit === 'food' ? foodAreas : placeAreas} food={c.food} places={c.places} onClose={closeAreas} onSave={(ops, renamed) => {
         setAreaEdit(null); (areaEdit === 'food' ? setArea : setPlaceArea)(a => renamed[a] || a); save(ops, '지역을 고쳤어요')
@@ -216,14 +228,23 @@ function AreaChips({ areas, cur, setArea, onAreas }: { areas: string[]; cur: str
 }
 
 /* ---------- 맛집 ---------- */
-function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
-  food: Food[]; areas: string[]; area: string; setArea: (a: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Food[]) => void
+/* 이름·종류·메모로 찾기. 몇 개 안 될 땐 안 보임. 찾는 동안은 지역·테마와 상관없이 전부에서 */
+const SEARCH_FROM = 10
+const hit = (word: string, xs: (string | undefined)[]) => xs.some(s => norm(s).includes(word))
+function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <input type="search" className="lib-q" aria-label={label + ' 검색'} placeholder={label + ' 이름·종류·메모 검색'} value={value} onChange={e => onChange(e.target.value)} />
+}
+
+function FoodView({ plan, onPlan, food, areas, area, setArea, onAreas, onEdit, onReorder }: {
+  plan: PlanItem[]; onPlan: (x: Food) => void; food: Food[]; areas: string[]; area: string; setArea: (a: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Food[]) => void
 }) {
   const cur = area === '전체' || areas.includes(area) ? area : '전체'
-  const list = cur === '전체' ? food : food.filter(f => (f.a || '기타') === cur)
+  const [q, setQ] = useState(''), word = norm(q)
+  const list = word ? food.filter(f => hit(word, [f.n, f.a, f.t, f.k, f.note, f.tag])) : cur === '전체' ? food : food.filter(f => (f.a || '기타') === cur)
   return <>
-    <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />
-    {!list.length && <div className="card empty">{food.length ? `${cur}에는 아직 맛집이 없어요.` : '아직 맛집이 없어요.'} 아래 [맛집 추가]로 넣어요.</div>}
+    {food.length >= SEARCH_FROM && <SearchBox label="맛집" value={q} onChange={setQ} />}
+    {word ? <p className="hint found" role="status">{list.length ? `${list.length}곳 찾았어요` : '찾는 맛집이 없어요'}</p> : <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />}
+    {!word && !list.length && <div className="card empty">{food.length ? `${cur}에는 아직 맛집이 없어요.` : '아직 맛집이 없어요.'} 아래 [맛집 추가]로 넣어요.</div>}
     <SortableList ids={list.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => list.find(x => x.id === id)!))}>
       <div className="grid">{list.map(f => (
         <SortableItem key={f.id} id={f.id}>
@@ -233,7 +254,7 @@ function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
             <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}<AsOf at={f.asOf} /></div>
             {(f.h || f.closed) && <div className="small">{[f.h, f.closed].filter(Boolean).join(' · ')}</div>}
             {f.note && <Note text={f.note} />}
-            <SpotLinks q={f.q} links={f.links} link={f.link} />
+            <SpotLinks q={f.q} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /></SpotLinks>
           </article>
         </SortableItem>
       ))}</div>
@@ -242,24 +263,27 @@ function FoodView({ food, areas, area, setArea, onAreas, onEdit, onReorder }: {
 }
 
 /* ---------- 갈 곳 ---------- */
-function PlacesView({ places, areas, area, setArea, theme, setTheme, onAreas, onEdit, onReorder }: {
-  places: Place[]; areas: string[]; area: string; setArea: (a: string) => void; theme: string; setTheme: (t: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Place[]) => void
+function PlacesView({ plan, onPlan, places, areas, area, setArea, theme, setTheme, onAreas, onEdit, onReorder }: {
+  plan: PlanItem[]; onPlan: (x: Place) => void; places: Place[]; areas: string[]; area: string; setArea: (a: string) => void; theme: string; setTheme: (t: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Place[]) => void
 }) {
   const cur = area === '전체' || areas.includes(area) ? area : '전체'
+  const [q, setQ] = useState(''), word = norm(q)
   const inArea = cur === '전체' ? places : places.filter(p => (p.area || '기타') === cur)
   const themes = uniq(places.flatMap(themesOf)), th = themes.includes(theme) ? theme : ''
   const groups = useMemo(() => {
     const m = new Map<string, Place[]>()
-    for (const p of places) { if ((cur !== '전체' && (p.area || '기타') !== cur) || (th && !themesOf(p).includes(th))) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
+    for (const p of places) { if (word ? !hit(word, [p.n, p.area, p.g, p.k, p.loc, p.tag, ...themesOf(p)]) : (cur !== '전체' && (p.area || '기타') !== cur) || (th && !themesOf(p).includes(th))) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
     return [...m.entries()].sort((a, b) => +(b[0] === cur) - +(a[0] === cur))   // 제목을 생략하는 묶음은 맨 위로 (다른 묶음 밑에 붙어 보이지 않게)
-  }, [places, cur, th])
-  const plain = (g: string) => g === cur || (groups.length === 1 && g === '그 외')   // 탭 이름과 같거나 묶음을 안 쓰면 작은 제목 생략
+  }, [places, cur, th, word])
+  const found = groups.reduce((n, g) => n + g[1].length, 0)
+  const plain = (g: string) => (!word && g === cur) || (groups.length === 1 && g === '그 외')   // 탭 이름과 같거나 묶음을 안 쓰면 작은 제목 생략
   return <>
-    <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />
-    {themes.length > 0 && <div className="chips scroll sub-chips" role="group" aria-label="테마">
+    {places.length >= SEARCH_FROM && <SearchBox label="갈 곳" value={q} onChange={setQ} />}
+    {word ? <p className="hint found" role="status">{found ? `${found}곳 찾았어요` : '찾는 곳이 없어요'}</p> : <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />}
+    {!word && themes.length > 0 && <div className="chips scroll sub-chips" role="group" aria-label="테마">
       {themes.map(x => <button key={x} type="button" className="chip sm" aria-pressed={x === th} onClick={() => setTheme(x === th ? '' : x)}># {x} <span className="sub">{inArea.filter(p => themesOf(p).includes(x)).length}</span></button>)}
     </div>}
-    {!groups.length && <div className="card empty">{places.length ? `${[cur === '전체' ? '' : cur, th].filter(Boolean).join(' · ')}에는 아직 갈 곳이 없어요.` : '아직 갈 곳이 없어요.'} 아래 [장소 추가]로 넣어요.</div>}
+    {!word && !groups.length && <div className="card empty">{places.length ? `${[cur === '전체' ? '' : cur, th].filter(Boolean).join(' · ')}에는 아직 갈 곳이 없어요.` : '아직 갈 곳이 없어요.'} 아래 [장소 추가]로 넣어요.</div>}
     {groups.map(([g, ps]) => (
     <section key={g}>
       {!plain(g) && <h2 className="sec-h">{g}</h2>}
@@ -273,7 +297,7 @@ function PlacesView({ places, areas, area, setArea, theme, setTheme, onAreas, on
               {themesOf(p).length > 0 && <div className="pills">{themesOf(p).map(x => <span key={x} className="pill"># {x}</span>)}</div>}
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
-              <SpotLinks q={p.q} links={p.links} link={p.link} />
+              <SpotLinks q={p.q} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /></SpotLinks>
             </article>
           </SortableItem>
         ))}</div>

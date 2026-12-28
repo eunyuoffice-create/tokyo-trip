@@ -17,6 +17,7 @@ export type Route = { f: string; t: string; how?: string; fq?: string; tq?: stri
 export type PlanItem = {
   id: string; day: string; t?: string; ts?: string; p?: string; title?: string; pills?: string[]; big?: boolean
   d?: DItem[]; r?: Route | Route[]; links?: Link[]; images?: string[]; order?: number
+  from?: string   // 맛집·갈 곳에서 [+ 일정]으로 넣은 것: 'food:<id>' | 'places:<id>'
 }
 // city·asOf: 다른 여행에서 가져온 것. city = 이 여행과 다른 도시일 때 원래 도시, asOf = 언제 정보인지 (YYYY-MM). nolib = 모아보기에 등록 안 함 (기본은 등록)
 export type Food = { id: string; city?: string; asOf?: string; nolib?: boolean; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; link?: string; links?: Link[]; order?: number }

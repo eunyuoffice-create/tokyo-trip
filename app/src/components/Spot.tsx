@@ -1,13 +1,14 @@
 // 맛집·갈 곳 카드에서 같이 쓰는 조각 (여행 화면·모아보기)
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { mapUrl } from '../util'
 
-export function SpotLinks({ q, links, link }: { q?: string; links?: { l: string; u: string }[]; link?: string }) {
+export function SpotLinks({ q, links, link, children }: { children?: ReactNode; q?: string; links?: { l: string; u: string }[]; link?: string }) {
   const ls = links?.length ? links : link ? [{ l: '링크', u: link }] : []
-  if (!q && !ls.length) return null
+  if (!q && !ls.length && !children) return null
   return <div className="links">
     {q && <a className="btn sm" href={mapUrl(q)} target="_blank" rel="noreferrer">지도</a>}
     {ls.map((l, i) => <a key={i} className="btn sm" href={l.u} target="_blank" rel="noreferrer">{l.l || l.u.replace(/^https?:\/\//, '')}</a>)}
+    {children}
   </div>
 }
 

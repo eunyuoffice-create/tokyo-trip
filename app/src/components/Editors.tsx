@@ -45,7 +45,7 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
     const order = item && item.day === f.day ? item.order : nextOrder(plan.filter(x => x.day === f.day))
     const data = compact({ day: f.day, t: f.t.trim(), ts: f.ts.trim(), p: f.p.trim(), title: f.title.trim(),
       pills: f.pills.split(',').map(s => s.trim()).filter(Boolean), big: f.big, images: f.images, links: cleanLinks(f.links),
-      d: fromBlocks(f.blocks), r: cleanRoutes(f.routes), order })
+      d: fromBlocks(f.blocks), r: cleanRoutes(f.routes), order, from: item?.from })
     onSave([{ op: 'set', col: 'plan', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
   return <Sheet title={item ? '일정 수정' : '일정 추가'} onClose={onClose} footer={<Footer isNew={!item} onDelete={() => onSave([{ op: 'delete', col: 'plan', id: item!.id }], '삭제했어요')} />}>
