@@ -445,3 +445,19 @@ input[type=date] { min-width: 0; max-width: 100%; }
   .chat-ov { display: none; }
   .chat { left: auto; right: 24px; bottom: 24px; width: 390px; height: min(620px, calc(100dvh - 104px)); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 16px 48px rgba(27,31,39,.22); }
 }
+
+/* ---------- 결제 앱 캡처 등록 ---------- */
+.pay-all { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+.pay-r { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.pay-r:last-child { border-bottom: 0; }
+.pay-r.off .pay-t b, .pay-r.off .pay-t small:not(.me) { opacity: .5; }
+.pay-r .seg { margin: 0; }
+.pay-r .seg button { padding: 7px 0; }
+.pay-t { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.pay-t > span { min-width: 0; overflow-wrap: anywhere; }
+.pay-t small { display: block; font-size: 12.5px; color: var(--muted); }
+.pay-t small.me { color: var(--accent); }
+.pay-t .xamt { flex: none; font-size: 16px; }
+.pay-f { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pay-f .btn { flex: none; }
+.pay-err { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }

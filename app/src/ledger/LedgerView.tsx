@@ -3,17 +3,18 @@ import { useCallback, useState } from 'react'
 import { api, ApiError, type Trip } from '../api'
 import { Field, Text } from '../components/fields'
 import { ArmButton, Sheet, useToast } from '../components/Sheet'
-import { dropReceipt, Img, pickFile, uploadReceipt } from '../images'
+import { dropReceipt, Img, pickFile, pickFiles, uploadReceipt } from '../images'
 import type { Op } from '../outbox'
 import type { Expense, ListData, Transfer } from '../useList'
 import { newId } from '../useTrip'
 import { md, todayLocal, weekday } from '../util'
 import { balances, eps, flows, fmt, isShared, openTransfers, parseNum, rcMismatch, round, sharesOf, type Flow } from './calc'
 import ExpenseSheet, { CATS, type Ctx, type Draft } from './ExpenseSheet'
+import { MAX_SHOTS, PaySheet, ScanChoice } from './PaySheet'
 import { readReceipt, receiptError } from './receipt'
 
 type Scope = 'mine' | 'shared' | 'all'
-type Open = { k: 'exp'; item: Expense | null; draft?: Draft } | { k: 'settle'; f: Flow } | { k: 'rec'; t: Transfer } | { k: 'rate' } | null
+type Open = { k: 'exp'; item: Expense | null; draft?: Draft } | { k: 'settle'; f: Flow } | { k: 'rec'; t: Transfer } | { k: 'rate' } | { k: 'scan' } | { k: 'pay'; files: File[] } | null
 
 export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
   trip: Trip; d: ListData | null; days: string[]; write: (ops: Op[]) => Promise<'sent' | 'queued'>; reload: () => void
@@ -67,6 +68,8 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
     finally { setScanning(false) }
   }
 
+  const payApp = trip.currency === 'CNY' && me !== null   // 중국 여행: 알리페이·위챗 캡처로도 등록
+  const pickShots = async () => { const files = await pickFiles(MAX_SHOTS); if (files.length) setOpen({ k: 'pay', files }) }
   const shared = d.expenses.filter(isShared)
   const list = d.expenses.filter(e => (scope === 'all' || (scope === 'shared') === isShared(e)) && (!day || (e.day || 'pre') === day)).sort((a, b) => (b.day || '').localeCompare(a.day || '') || (b.ts || 0) - (a.ts || 0))
   const groups = [...new Set(list.map(e => e.day || 'pre'))].map(g => ({ day: g, items: list.filter(e => (e.day || 'pre') === g) }))
@@ -125,10 +128,12 @@ export default function LedgerView({ trip, d, days: tripDays, write, reload }: {
     <div className="addbar three">
       {me !== null && <button type="button" className="btn" onClick={() => setOpen({ k: 'exp', item: null, draft: { priv: true } })}>+ 내 지출</button>}
       <button type="button" className="btn" disabled={!active.length} onClick={() => setOpen({ k: 'exp', item: null, draft: { priv: false } })}>+ 공용 지출</button>
-      <button type="button" className="btn primary" disabled={scanning || !active.length} onClick={scan}>{scanning ? '읽는 중…' : '영수증'}</button>
+      <button type="button" className="btn primary" disabled={scanning || !active.length} onClick={payApp ? () => setOpen({ k: 'scan' }) : scan}>{scanning ? '읽는 중…' : '영수증'}</button>
     </div>
 
     {open?.k === 'exp' && <ExpenseSheet key={open.item?.id || 'new'} ctx={ctx} item={open.item} draft={open.draft} onSave={run} onClose={close} />}
+    {open?.k === 'scan' && <ScanChoice canPay={payApp} onReceipt={() => { close(); scan() }} onPay={() => { close(); pickShots() }} onClose={close} />}
+    {open?.k === 'pay' && me !== null && <PaySheet files={open.files} tripId={trip.id} me={me} active={active} cur={trip.currency} days={days} fallback={day || today} scope={scope === 'mine' ? 'mine' : 'shared'} expenses={d.expenses} dayLabel={dayLabel} onSave={run} onClose={close} />}
     {open?.k === 'settle' && <SettleSheet f={open.f} me={me} name={name} onClose={close}
       single={allFlows.filter(x => x.cur === open.f.cur).length === 1} targets={shared.filter(e => e.cur === open.f.cur && !e.settled)} transfers={openTransfers(d.transfers, open.f.cur)} onSave={run} />}
     {open?.k === 'rec' && <RecordSheet t={open.t} name={name} d={d} onSave={run} onClose={close} />}

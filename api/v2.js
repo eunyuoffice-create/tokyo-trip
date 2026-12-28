@@ -37,7 +37,7 @@
 //   admin.deleteTrip / restoreTrip (관리자) {tripId}   → 숨김 표시만
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { store, dbEnvNames, hasDbUrl, dbHost } from './_lib/store.js';
-import { readReceipt, usageOf, bumpUsage } from './_lib/receipt.js';
+import { readPayments, readReceipt, usageOf, bumpUsage } from './_lib/receipt.js';
 import { migrateLegacy } from './_lib/migrate.js';
 export const config = { maxDuration: 30 };
 
@@ -385,12 +385,13 @@ export default async function handler(req, res) {
     }
 
     if (action === 'usage') return ok(res, { usage: await usageOf(db) });
-    if (action === 'receipt') {
+    if (action === 'receipt' || action === 'payments') {   // payments: 알리페이·위챗 거래 내역 캡처(저장 안 함) {image, today}
       if (!process.env.GEMINI_API_KEY) return fail(res, 200, 'no_key');
       const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
       if (!m) return fail(res, 400, 'bad image');
       if (m[2].length > 2400000) return fail(res, 413, '사진이 너무 커요');
-      try { const receipt = await readReceipt(m[1], m[2], [...new Set([trip.currency || 'KRW', 'KRW'])]); return ok(res, { receipt, usage: await bumpUsage(db) }); }
+      const today = String(body.today || ''); if (action === 'payments' && !/^\d{4}-\d{2}-\d{2}$/.test(today)) return fail(res, 400, 'bad day');
+      try { if (action === 'payments') return ok(res, { payments: await readPayments(m[1], m[2], today), usage: await bumpUsage(db) }); const receipt = await readReceipt(m[1], m[2], [...new Set([trip.currency || 'KRW', 'KRW'])]); return ok(res, { receipt, usage: await bumpUsage(db) }); }
       catch (e) { const quota = !!(e && e.quota); return fail(res, 200, quota ? 'quota' : 'receipt', { usage: quota ? await bumpUsage(db, true) : await usageOf(db) }); }
     }
 

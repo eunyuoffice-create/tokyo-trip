@@ -56,6 +56,32 @@ export function pickFile(camera: boolean): Promise<File | null> {
   })
 }
 /** 영수증 사진: 원본(1600px)과 목록용 작은 사진(<id>.t)을 같이 저장 */
+/** 여러 장 고르기 (결제 앱 캡처). 저장하지 않음 */
+export function pickFiles(max: number): Promise<File[]> {
+  return new Promise(resolve => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.style.display = 'none'
+    document.body.appendChild(inp)
+    const done = (fs: File[]) => { inp.remove(); resolve(fs.slice(0, max)) }
+    inp.onchange = () => done([...(inp.files || [])]); inp.oncancel = () => done([]); inp.click()
+  })
+}
+/** 캡처를 읽기 좋은 크기로. 길게 이어 붙인 캡처는 글자가 뭉개지지 않게 조금씩 겹쳐 나눔 */
+export function shotTiles(file: File): Promise<string[]> {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image()
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 열 수 없어요')) }
+    im.onload = () => {
+      const W = im.width, H = im.height, tall = H > W * 2.6, h = tall ? Math.round(W * 2) : H, stepY = tall ? Math.round(W * 1.7) : H, out: string[] = []
+      for (let y = 0; out.length < 8; y += stepY) {
+        const top = Math.max(0, Math.min(y, H - h)), r = Math.min(1, 1600 / Math.max(W, h)), c = document.createElement('canvas'); c.width = Math.round(W * r); c.height = Math.round(h * r)
+        c.getContext('2d')!.drawImage(im, 0, top, W, h, 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', .82))
+        if (top + h >= H) break
+      }
+      URL.revokeObjectURL(url); res(out)
+    }
+    im.src = url
+  })
+}
 export async function uploadReceipt(tripId: string, file: File) {
   const [r, t] = await Promise.all([resize(file, 1600), resize(file, 240)]); const id = 'im-' + newId()
   mem.set(id, r.data); mem.set(id + '.t', t.data)

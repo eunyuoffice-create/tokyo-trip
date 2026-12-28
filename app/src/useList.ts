@@ -23,6 +23,7 @@ export type Expense = {
   custom?: Record<string, number> | null; memo?: string; links?: Link[]; ts?: number; by?: number | string
   settled?: boolean; settledBy?: number | null; settleId?: string | null
   receipt?: string | null; items?: ExpItem[] | null; rcTotal?: number | null; autoSum?: boolean | null; rcNote?: string | null
+  payKey?: string   // 알리페이·위챗 캡처로 넣은 것: '날짜 시각|금액' (다시 읽을 때 중복 확인)
 }
 export type Transfer = { id: string; from: number; to: number; amount: number; cur: string; memo?: string; ts?: number; kind?: string; n?: number; closed?: string | null }
 /** 던져두기 글. h<멤버 번호> = ♡, kept = 남긴 곳, to = 댓글이면 원래 글 id */
