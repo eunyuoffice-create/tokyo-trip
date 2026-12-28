@@ -432,6 +432,13 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .heart { display: inline-flex; align-items: center; gap: 5px; min-width: 0; min-height: 36px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 16px; font-weight: 700; }
 .heart.on { color: var(--accent); }
 .heart small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; font-weight: 500; }
+.drop-a[aria-pressed="true"] { color: var(--accent); }
+.notes { list-style: none; margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 100%; text-align: left; }
+.notes .drop-t { font-size: 14px; }
+.notes .drop-w { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.chat-to { flex: 0 0 100%; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.chat-to span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-to b { color: var(--fg); }
 @media (min-width: 900px) {
   .page.has-bar { padding-bottom: 130px; }
   .fab { right: 24px; bottom: 24px; }

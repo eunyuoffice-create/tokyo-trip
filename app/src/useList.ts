@@ -25,8 +25,8 @@ export type Expense = {
   receipt?: string | null; items?: ExpItem[] | null; rcTotal?: number | null; autoSum?: boolean | null; rcNote?: string | null
 }
 export type Transfer = { id: string; from: number; to: number; amount: number; cur: string; memo?: string; ts?: number; kind?: string; n?: number; closed?: string | null }
-/** 던져두기 글. h<멤버 번호> = ♡, kept = 남긴 곳 */
-export type Drop = { id: string; text?: string; img?: string; by?: number | string | null; at: number; upd?: number; kept?: string; keepImg?: boolean; [heart: `h${number}`]: boolean | undefined }
+/** 던져두기 글. h<멤버 번호> = ♡, kept = 남긴 곳, to = 댓글이면 원래 글 id */
+export type Drop = { id: string; to?: string; text?: string; img?: string; by?: number | string | null; at: number; upd?: number; kept?: string; keepImg?: boolean; [heart: `h${number}`]: boolean | undefined }
 export type Rate = { value: number | null; manual: boolean; date: string }
 export type Join = { id: string; name: string }
 export type ListData = { joins?: Join[]; v: string; me: number | null; memos: Memo[]; expenses: Expense[]; transfers: Transfer[]; drops?: Drop[]; rate?: Rate; meta: Record<string, unknown>; at: number }

@@ -44,7 +44,7 @@ export const config = { maxDuration: 30 };
 const TRIP_COLS = new Set(['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers', 'drops']);
 const CONTENT_COLS = ['plan', 'food', 'places', 'meta'];
 const LIST_COLS = ['expenses', 'transfers', 'memos', 'meta', 'drops'];
-const DROP_DAYS = 7;   // 던져두기: 마지막 새 글·♡(서버 시각 upd) 뒤 이만큼 지나면 모두 지움
+const DROP_DAYS = 7;   // 던져두기: ♡ 없는 글은 글·댓글이 마지막으로 바뀐 때(서버 시각 upd) 뒤 이만큼 지나면 지움
 const PRIVATE_COLS = new Set(['expenses', 'memos']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;   // userId·tripId (토큰·컬렉션 이름에 들어가므로 좁게)
@@ -401,8 +401,7 @@ export default async function handler(req, res) {
       if (body.v && body.v === v) return ok(res, { unchanged: true, v, me, joins, rate: rateOf(t2) });
       const out = {};
       for (const col of LIST_COLS) { out[col] = {}; for (const r of await db.all(tcol(tripId, col))) if (visible(col, r.data)) out[col][r.id] = r.data; }
-      const drops = Object.entries(out.drops);
-      if (drops.length && Date.now() - Math.max(...drops.map(([, d]) => +d.upd || 0)) > DROP_DAYS * 864e5) { out.drops = {}; for (const [id, d] of drops) await delDrop(db, tripId, id, d); }
+      for (const id of oldDrops(out.drops)) { const d = await db.get(tcol(tripId, 'drops'), id); if (d && !hearted(d)) await delDrop(db, tripId, id, d); delete out.drops[id]; }
       return ok(res, { v, me, joins, rate: rateOf(t2), ...out, ts: Date.now() });
     }
 
@@ -420,7 +419,11 @@ export default async function handler(req, res) {
         if (op.col === 'drops' && existing) {   // 글은 쓴 사람만 고치고 지움. 다른 사람은 자기 ♡ 와 [남기기] 표시만
           const mine = existing.by === by, keys = Object.keys(op.data || {});
           if (!mine && (op.op !== 'update' || !keys.every(k => k === 'kept' || k === 'keepImg' || (me !== null && k === 'h' + me)))) return fail(res, 403, 'forbidden');
-          if (op.op === 'delete') { await delDrop(db, tripId, id, existing); continue; }
+          if (op.op === 'delete') {   // 글을 지우면 달린 댓글도 같이
+            await delDrop(db, tripId, id, existing);
+            if (!existing.to) for (const r of await db.all(col)) if (r.data.to === id) await delDrop(db, tripId, r.id, r.data);
+            continue;
+          }
         }
         if (op.op === 'delete') { await db.del(col, id); continue; }
         const data = (op.data && typeof op.data === 'object' && !Array.isArray(op.data)) ? op.data : {};
@@ -440,6 +443,14 @@ export default async function handler(req, res) {
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e && e.message || e) });
   }
+}
+const hearted = d => Object.keys(d).some(k => /^h\d+$/.test(k) && d[k]);
+/* 사라질 때가 된 글과 거기 달린 댓글의 id. ♡ 가 하나라도 있으면 계속 남음 */
+function oldDrops(drops) {
+  const last = {}, old = [], end = Date.now() - DROP_DAYS * 864e5;
+  for (const [id, d] of Object.entries(drops)) { const k = d.to || id; last[k] = Math.max(last[k] || 0, +d.upd || 0); }
+  for (const [id, d] of Object.entries(drops)) { const k = d.to || id; if (last[k] < end && !(drops[k] && hearted(drops[k]))) old.push(id); }
+  return old;
 }
 /* 던져둔 글 지우기. 사진은 다른 글로 옮기지 않았을 때만 같이 지움 */
 async function delDrop(db, tripId, id, d) {

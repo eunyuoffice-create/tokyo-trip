@@ -123,6 +123,7 @@ export function demoList(): ListData {
   const transfers: Transfer[] = []
   const drops: Drop[] = [
     { id: 'd1', by: 1, at: now - 40 * 6e4, text: '난바역 앞 호텔 3박 42만원, 조식 있음\nhttps://example.com/hotel-namba', h0: true, h1: true },
+    { id: 'd1c', to: 'd1', by: 0, at: now - 20 * 6e4, text: '조식 있으면 여기가 낫다' },
     { id: 'd2', by: 0, at: now - 5 * 36e5, text: '우메다 쪽은 더 싼데 역에서 10분 걸어야 해\nhttps://example.com/hotel-umeda' },
     { id: 'd3', by: 1, at: now - 26 * 36e5, text: '여기 타코야키 줄 길대. 가 볼까?', h0: true, kept: '맛집' },
   ]
