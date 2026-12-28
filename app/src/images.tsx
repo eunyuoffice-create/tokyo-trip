@@ -22,7 +22,7 @@ export async function imageSrc(id: string): Promise<string> {
 // 'img/…'(사이트에 같이 올라간 사진 파일)·http·data: 는 그대로 주소로, 나머지는 images 컬렉션 id
 const isPath = (ref: string) => /^(img\/|\/img\/|https?:|data:)/.test(ref)
 export function Img({ id, className, onClick, fallback }: { id: string; className?: string; fallback?: string; onClick?: (src: string) => void }) {
-  const direct = isPath(id) ? (id.startsWith('img/') ? '/' + id : id) : ''
+  const direct = isPath(id) ? (id.startsWith('img/') ? '/' + id : id).replace(/\.t$/, '') : ''   // 파일 사진은 작은 사진(.t)이 따로 없음
   const [src, setSrc] = useState(direct || mem.get(id) || '')
   useEffect(() => { let ok = true; if (!src && !direct) imageSrc(id).catch(e => { if (fallback) return imageSrc(fallback); throw e }).then(s => ok && setSrc(s)).catch(() => {}); return () => { ok = false } }, [id, src, direct, fallback])
   return src ? <img className={className} src={src} alt="" loading="lazy" onClick={onClick ? () => onClick(src) : undefined} /> : <span className={(className || '') + ' img-ph'} />

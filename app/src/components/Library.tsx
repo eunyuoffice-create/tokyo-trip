@@ -44,7 +44,7 @@ function Browser({ items, col, setCol, home, picked, setPicked, isAdded = none, 
     </>}
     {!list.length && <div className="card empty">{word ? '찾는 곳이 없어요.' : `모인 ${NAME[col]}${col === 'memos' ? '가' : '이'} 없어요.`}</div>}
     {free.length > 1 && <button type="button" className="lib-all" onClick={() => toggle(free, !all)}>{all ? '보이는 것 모두 빼기' : `보이는 ${free.length}개 모두 고르기`}</button>}
-    <div className="grid">{list.map(x => { const added = isAdded(x), on = picked.has(x.key) && !added; return <article key={x.key} className={'card spot lib-it' + (on ? ' on' : '') + (onEdit && editable(x) ? ' can-edit' : '')}>
+    <div className={'grid' + (col === 'memos' ? ' one' : '')}>{list.map(x => { const added = isAdded(x), on = picked.has(x.key) && !added; return <article key={x.key} className={'card spot lib-it' + (on ? ' on' : '') + (onEdit && editable(x) ? ' can-edit' : '')}>
       {onEdit && editable(x) && <EditBtn onClick={() => onEdit(x)} />}
       <button type="button" className="lib-h" aria-pressed={on} disabled={added} onClick={() => toggle([x], !on)}>
         <span className={'cbox' + (on ? ' on' : '')} aria-hidden="true">{on ? '✓' : ''}</span><b>{x.d.n}{x.d.tag && <span className="tag">{x.d.tag}</span>}</b>{added && <span className="pill">담음</span>}

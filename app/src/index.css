@@ -194,7 +194,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .msec > summary { list-style: none; display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; padding: 4px 2px 8px; }
 .msec > summary::-webkit-details-marker { display: none; }
 .msec > summary h3 { font-size: 15px; }
-.mlist { display: grid; gap: 8px; }
+.mlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .macc, .minfo { padding: 0; overflow: hidden; }
 .macc > summary, .minfo > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; min-height: 52px; }
 .macc > summary::-webkit-details-marker, .minfo > summary::-webkit-details-marker { display: none; }
@@ -402,3 +402,4 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .lib-memo .cl input, .lib-memo > .hint.right { display: none; }
 .can-edit .lib-h { padding-right: 34px; }
 .lib-hint { padding: 9px 12px; border-radius: 10px; background: var(--chip); color: var(--fg); }
+.grid.one { grid-template-columns: minmax(0, 1fr); }   /* 모아보기 정보: 글이라 넓은 화면에서도 한 줄에 하나 */
