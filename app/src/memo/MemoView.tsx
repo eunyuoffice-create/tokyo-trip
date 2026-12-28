@@ -3,11 +3,10 @@ import { cache } from '../api'
 import { Sheet, useToast } from '../components/Sheet'
 import { SortableItem, SortableList } from '../components/Sortable'
 import type { Op } from '../outbox'
-import type { Drop, ListData, Memo } from '../useList'
+import type { ListData, Memo } from '../useList'
 import { todayLocal } from '../util'
 import { InfoBody, InfoCard, MemoCard, isInfo, isList, isTripDoc, memoDone, memoOrder, ownerOf, TRIP_MOVE } from './cards'
 import { infoDocOf } from './doc'
-import { DropBox } from './Drops'
 import { InfoEditor, MemoEditor } from './editors'
 
 type Write = (ops: Op[]) => Promise<'sent' | 'queued'>
@@ -21,7 +20,7 @@ export function useMemoSave(write: Write) {
   }
 }
 
-export default function MemoView({ tripId, d, me, people, out, write, onLibrary, onKeep }: { onLibrary?: () => void; onKeep: (x: Drop) => void; tripId: string; d: ListData | null; me: number | null; people: string[]; out: number[]; write: Write }) {
+export default function MemoView({ tripId, d, me, people, out, write, onLibrary }: { onLibrary?: () => void; tripId: string; d: ListData | null; me: number | null; people: string[]; out: number[]; write: Write }) {
   const save = useMemoSave(write)
   const [secOpen, setSecOpen] = useState<Record<string, boolean>>(() => cache.get('v2_secopen') || {})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -46,7 +45,6 @@ export default function MemoView({ tripId, d, me, people, out, write, onLibrary,
     if (ops.length) save(ops, '순서를 바꿨어요')
   }
   return <>
-    <DropBox tripId={tripId} d={d} people={people} write={write} onKeep={onKeep} />
     <p className="hint">메모를 길게 눌러 끌면 순서를 바꿀 수 있어요 · 체크는 바로 저장돼요</p>
     {secs.map(sec => {
       if (!sec.list.length) return null

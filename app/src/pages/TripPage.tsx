@@ -18,7 +18,7 @@ import { reorderOps, useTrip } from '../useTrip'
 import { useList, type Drop } from '../useList'
 import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
-import { hasNewDrop, KeepSheet } from '../memo/Drops'
+import { DropDock, KeepSheet } from '../memo/Drops'
 import { dateRange, dday, dirUrl, md, todayLocal, weekday } from '../util'
 
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))]
@@ -88,7 +88,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const foodAreas = uniq([...(c.areas || []), ...c.food.map(f => f.a || '기타')])
   const placeAreas = uniq([...(c.placeAreas || []), ...c.places.map(p => p.area || '기타')])
   const groups = uniq([...c.places.map(p => p.g || '그 외'), '그 외'])
-  const tab = (to: string, label: string, dot = false) => <NavLink to={to} end className={({ isActive }) => 'tab' + (isActive ? ' on' : '')}>{dot ? <span className="dot">{label}<i role="img" aria-label="새 글" /></span> : label}</NavLink>
+  const tab = (to: string, label: string) => <NavLink to={to} end className={({ isActive }) => 'tab' + (isActive ? ' on' : '')}>{label}</NavLink>
   const addBar = sub === '' ? ['plan', '일정 추가'] : sub === 'food' ? ['food', '맛집 추가'] : sub === 'places' ? ['places', '장소 추가'] : null
   const editItem = <T extends { id: string },>(list: T[]) => edit?.id ? list.find(x => x.id === edit.id) || null : null
 
@@ -111,7 +111,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
-        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onKeep={setKeep} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
+        <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
         <Route path="ledger" element={<LedgerView trip={c.trip} d={L.d} days={days} write={L.write} reload={L.load} />} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>
@@ -119,8 +119,9 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         {addBar[0] !== 'plan' && !isDemo(tripId) && <button type="button" className="btn" onClick={() => setLib(addBar[0] as 'food' | 'places')}>+ 모아보기에서</button>}
         <button className="btn primary" onClick={() => setEdit({ col: addBar[0] as ColName, id: null })}>+ {addBar[1]}</button></div>}
       <nav className="tabs">
-        {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모', sub !== 'memo' && hasNewDrop(tripId, L.d))}{tab('ledger', '정산')}
+        {tab('.', '일정')}{tab('food', '맛집')}{tab('places', '갈 곳')}{tab('memo', '메모')}{tab('ledger', '정산')}
       </nav>
+      {L.d && <DropDock tripId={tripId} d={L.d} people={t.members.map(m => m.name)} write={L.write} onKeep={setKeep} />}
 
       {menu === 'trips' && <TripsSheet current={tripId} user={user} onClose={closeMenu} />}
       {menu === 'settings' && <SettingsSheet trip={t} user={user} onEdit={() => { closeMenu(); editTrip() }} onLogout={onLogout} onClose={closeMenu} />}
