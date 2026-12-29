@@ -36,6 +36,12 @@ export function SpotReviews({ col, id }: { col: SpotCol; id: string }) {
   return <RvList rv={at(reviews, col, id).map(r => ({ ...r, who: people[personOf(r)] || '?' }))} />
 }
 
+/** 접힌 카드의 '★4.3' */
+export function RvMini({ col, id }: { col: SpotCol; id: string }) {
+  const rv = at(useContext(ReviewCtx).reviews, col, id)
+  return rv.length ? <span className="tag star">다녀옴 ★{Math.round(rv.reduce((n, r) => n + r.s, 0) / rv.length * 10) / 10}</span> : null
+}
+
 export function ReviewBtn(x: RvTarget) {
   const { reviews, me, open } = useContext(ReviewCtx)
   if (me === null) return null   // 여행 멤버만

@@ -478,7 +478,6 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .taxi-no { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
 .taxi-go { display: flex; gap: 8px; }
 .taxi-go > * { flex: 1 1 0; min-width: 0; padding: 0 6px; }
-.day-btn { margin: 0 0 10px; }
 .day-go { display: grid; gap: 8px; margin-bottom: 8px; }
 .stops { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
 .stop { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
@@ -502,3 +501,35 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .rv-pick button { width: 52px; height: 52px; border: 0; background: none; color: var(--line); font-size: 36px; line-height: 1; }
 .rv-pick button.on { color: #E2A100; }
 .rv-word { margin: 2px 0 0; text-align: center; }
+
+/* 접히는 카드 · 일정 전체 보기 · 내리면 숨는 버튼 */
+.fold { padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.spot:not(.open), .ov-day { cursor: pointer; }
+.grid .spot:not(.open) { padding-block: 11px; gap: 2px; }
+.grid .spot .spot-h { padding-right: 0; }
+.grid .spot.open .spot-h { padding-right: 34px; }
+.spot-h h3 { flex: 1; min-width: 0; }
+.spot-h h3 .fold { width: 100%; font-weight: inherit; }
+.spot-h > .pill, .spot-h > .stars { flex: none; }
+.spot.open > .spot-h .chev { transform: rotate(-135deg); margin-bottom: -3px; }
+.peek { font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.star { background: #FFF1D6; color: #8A5A00; }
+.tag.in { background: var(--accent-soft); color: var(--accent); }
+.days { gap: 5px; }
+.days .chip { flex: 1 0 auto; padding-inline: 9px; }
+.day-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; margin: 0 2px 10px; }
+.day-h h2 { font-size: 16px; }
+.day-h .sub, .ov-day h3 .sub { margin-left: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ov-day h3 { display: flex; align-items: center; justify-content: space-between; font-size: 16px; }
+.ov-day h3 .fold { flex: 1; font-weight: inherit; }
+.chev.side { transform: rotate(-45deg); margin: 0 4px; }
+.ov-day ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.ov-day li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 14.5px; overflow-wrap: anywhere; }
+.ov-day li.big { font-weight: 700; }
+.ov-t { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.addbar:not(.low), .fab { transition: transform .2s, opacity .2s; }
+@media (max-width: 899px) {
+  .bar-off .addbar:not(.low):not(:focus-within), .bar-off .fab:not(:focus-visible) { transform: translateY(72px); opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) { .addbar, .fab { transition: none !important; } }

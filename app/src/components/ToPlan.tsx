@@ -19,8 +19,12 @@ function orderFor(list: PlanItem[], t: string) {
   const next = xs[i].order || 0; return i ? ((xs[i - 1].order || 0) + next) / 2 : next - 1000
 }
 
+const daysOf = (pick: Pick, plan: PlanItem[]) => { const key = fromKey(pick); return [...new Set(plan.filter(p => p.from === key).map(p => p.day))].sort() }
+/** 접힌 카드의 '일정 4/10' */
+export function PlanMini({ pick, plan }: { pick: Pick; plan: PlanItem[] }) { const ds = daysOf(pick, plan); return ds.length ? <span className="tag in">일정 {ds.map(md).join(', ')}</span> : null }
+
 export function ToPlanBtn({ pick, plan, onClick }: { pick: Pick; plan: PlanItem[]; onClick: () => void }) {
-  const key = fromKey(pick), ds = [...new Set(plan.filter(p => p.from === key).map(p => p.day))].sort()
+  const ds = daysOf(pick, plan)
   return <button type="button" className={'btn sm toplan' + (ds.length ? ' on' : '')} onClick={onClick}>{ds.length ? `일정 ${ds.map(md).join(', ')} ✓` : '+ 일정'}</button>
 }
 

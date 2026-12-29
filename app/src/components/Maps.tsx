@@ -8,15 +8,15 @@ import { Sheet, useToast } from './Sheet'
 
 export type MapAt = { cn: boolean; city: string }
 export const MapCtx = createContext<MapAt>({ cn: false, city: '' })
-type Spot = { q: string; n?: string; addr?: string; tel?: string; zh?: string; at?: MapAt }   // zh = 기사님께 크게 보여줄 이름(없으면 q), at = 이 곳만 다른 도시일 때 (모아보기·다른 여행에서 가져온 것)
+type Spot = { q: string; n?: string; addr?: string; tel?: string; zh?: string; g?: string; at?: MapAt }   // zh = 기사님께 크게 보여줄 이름(없으면 q), g = 저장해 둔 구글맵 주소(있으면 검색 대신 이걸로), at = 이 곳만 다른 도시일 때 (모아보기·다른 여행에서 가져온 것)
 
 export function MapBtn({ at, label, className = 'btn sm', ...s }: Spot & { label?: string; className?: string }) {
   const ctx = useContext(MapCtx), m = at || ctx, [open, setOpen] = useState(false), close = useCallback(() => setOpen(false), [])
-  if (!m.cn) return <a className={className} href={mapUrl(s.q)} target="_blank" rel="noreferrer">{label || '지도'}</a>
+  if (!m.cn) return <a className={className} href={s.g || mapUrl(s.q)} target="_blank" rel="noreferrer">{label || '지도'}</a>
   return <><button type="button" className={className} onClick={() => setOpen(true)}>지도·택시</button>{open && <TaxiSheet {...s} city={m.city} onClose={close} />}</>
 }
 
-export function TaxiSheet({ q, n, addr, tel, zh, city, onClose }: Spot & { city: string; onClose: () => void }) {
+export function TaxiSheet({ q, n, addr, tel, zh, g, city, onClose }: Spot & { city: string; onClose: () => void }) {
   const toast = useToast(), big = zh && hasHan(zh) ? zh : q, han = hasHan(big) || hasHan(addr)
   return <Sheet title="지도·택시" onClose={onClose}>
     <div className="taxi">
@@ -25,8 +25,8 @@ export function TaxiSheet({ q, n, addr, tel, zh, city, onClose }: Spot & { city:
         : <><p className="taxi-no">{big}</p><p className="hint">중국어 이름이 없어서 기사님께 보여주기 어려워요. 수정에서 이름이나 [지도 검색어]를 중국어로 넣어 주세요.</p></>}
       {han && <p className="hint">“기사님, 여기로 가 주세요”라는 뜻이에요. 인터넷이 없어도 보여요.</p>}
       <div className="taxi-go">
-        <a className="btn primary" href={amapUrl(q, city)} target="_blank" rel="noreferrer">고덕지도</a>
-        <a className="btn" href={mapUrl(googleQ(q, { cn: true, city }))} target="_blank" rel="noreferrer">구글맵</a>
+        {(!g || han) && <a className="btn primary" href={amapUrl(q, city)} target="_blank" rel="noreferrer">고덕지도</a>}
+        <a className="btn" href={g || mapUrl(googleQ(q, { cn: true, city }))} target="_blank" rel="noreferrer">구글맵</a>
         <button type="button" className="btn" onClick={() => copyText([big, addr !== big && addr].filter(Boolean).join('\n')).then(ok => toast(ok ? '복사했어요' : '복사하지 못했어요'))}>복사</button>
       </div>
       <p className="hint">고덕지도(高德地图)는 앱이 있어야 열려요. 한국에서 미리 받아 두세요. 한국에서 찾아볼 때는 구글맵이 편해요.</p>

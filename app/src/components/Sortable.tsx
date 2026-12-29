@@ -2,7 +2,7 @@
 import { DndContext, MouseSensor, TouchSensor, KeyboardSensor, closestCenter, pointerWithin, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy, type SortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 
 /* 한 줄로 쌓인 목록인가 (넓은 화면의 맛집·갈 곳은 여러 칸) */
 const oneCol = (rs: { left: number }[]) => rs.every(r => Math.abs(r.left - rs[0].left) < 4)
@@ -37,8 +37,9 @@ export function SortableList({ ids, onReorder, children }: { ids: string[]; onRe
 }
 
 export function SortableItem({ id, disabled, className, children }: { id: string; disabled?: boolean; className?: string; children: ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
-  return <div ref={setNodeRef} className={(className || '') + (isDragging ? ' dragging' : '') + (disabled ? '' : ' sortable')}
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  const ref = useCallback((e: HTMLElement | null) => { setNodeRef(e); setActivatorNodeRef(e) }, [setNodeRef, setActivatorNodeRef])   // 카드 안 버튼의 Enter·스페이스를 끌기가 가로채지 않게
+  return <div ref={ref} className={(className || '') + (isDragging ? ' dragging' : '') + (disabled ? '' : ' sortable')}
     style={{ transform: CSS.Translate.toString(transform), transition }} {...attributes} {...listeners} tabIndex={-1}>
     {children}
   </div>

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { themesOf, api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
@@ -7,21 +7,22 @@ import { TripSheet } from '../components/TripForm'
 import { JoinAsk, JoinBar } from '../components/Joins'
 import { LibrarySheet } from '../components/Library'
 import type { LibCol } from '../library'
-import { AsOf, EditBtn, Note, SpotLinks } from '../components/Spot'
+import { EditBtn, FoldCard, Note, SpotLinks } from '../components/Spot'
 import { SettingsSheet, TripsSheet } from '../components/TripMenu'
 import { DEMO_TIPS, isDemo } from '../demo'
 import { SortableItem, SortableList } from '../components/Sortable'
 import { Img } from '../images'
 import { pendingCount, type Op } from '../outbox'
 import { GearIcon, SyncLine } from '../ui'
+import { useBarHide } from '../useBarHide'
 import { reorderOps, useTrip } from '../useTrip'
 import { useList, type Drop } from '../useList'
 import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { DropDock, KeepSheet } from '../memo/Drops'
 import { norm } from '../library'
-import { ReviewBtn, ReviewCtx, ReviewSheet, SpotReviews, useVisited, VisitedChip, type RvTarget } from '../components/Reviews'
-import { ToPlanBtn, ToPlanSheet, type Pick } from '../components/ToPlan'
+import { ReviewBtn, RvMini, ReviewCtx, ReviewSheet, SpotReviews, useVisited, VisitedChip, type RvTarget } from '../components/Reviews'
+import { PlanMini, ToPlanBtn, ToPlanSheet, type Pick } from '../components/ToPlan'
 import { DaySheet, dayStops, MapBtn, MapCtx, planSpot } from '../components/Maps'
 import { dateRange, dday, dirUrl, hasHan, isChina, mapQuery, md, routesOf, todayLocal, weekday } from '../util'
 
@@ -46,6 +47,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const toast = useToast()
   const loc = useLocation()
   const nav = useNavigate()
+  useBarHide(loc.pathname)
   const [edit, setEdit] = useState<EditTarget>(null)
   const [te, setTe] = useState<{ trip: Trip; users: User[] } | null>(null)   // 관리자 [여행 수정]: 누를 때 서버의 최신 정보를 받아 엶 (저장된 옛 내용으로 고치면 사람이 빠질 수 있음)
   const closeTripEdit = useCallback(() => setTe(null), [])
@@ -88,6 +90,8 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const days = useMemo(() => c ? uniq([...rangeDays(c.trip.start, c.trip.end), ...c.plan.map(p => p.day)]).sort() : [], [c])
   const curDay = days.includes(day) ? day : (days.includes(today) ? today : days[0] || '')
 
+  const allDays = days.length > 1 && (day === ALL || (!days.includes(day) && !days.includes(today)))   // 여행 중이 아니면 처음에 전체부터
+
   if (!c) return (
     <div className="page">
       <Link to="/" className="back">← 내 여행</Link>
@@ -125,7 +129,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {!!L.d?.joins?.length && <JoinBar tripId={tripId} joins={L.d.joins} onDone={() => { load(); L.load() }} />}
       {isDemo(tripId) && <div className="demo-bar"><div><b>예시예요 · 고쳐도 저장되지 않아요</b>{DEMO_TIPS[sub] && <p>{DEMO_TIPS[sub]}</p>}</div><Link to="/" className="btn sm">나가기</Link></div>}
       <Routes>
-        <Route index element={<PlanView food={c.food} places={c.places} plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
+        <Route index element={<PlanView food={c.food} places={c.places} plan={c.plan} days={days} day={allDays ? ALL : curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView plan={c.plan} onPlan={x => setToPlan({ col: 'food', x })} food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView plan={c.plan} onPlan={x => setToPlan({ col: 'places', x })} places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} theme={theme} setTheme={setTheme} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
@@ -162,6 +166,15 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
 
 
 /* ---------- 일정 ---------- */
+const ALL = '전체'
+/* 날짜마다 시간·제목만 쭉. 누르면 그날로 */
+function PlanAll({ plan, days, n, onPick }: { plan: PlanItem[]; days: string[]; n: (d: string) => number; onPick: (d: string) => void }) {
+  return <div className="ov">{days.map(d => { const xs = plan.filter(p => p.day === d); return (
+    <section key={d} className="card ov-day" onClick={() => onPick(d)}>
+      <h3><button type="button" className="fold" onClick={e => { e.stopPropagation(); onPick(d) }}>{md(d)} ({weekday(d)}){' '}{n(d) > 0 && <span className="sub">{n(d)}일차</span>}</button><i className="chev side" aria-hidden="true" /></h3>
+      {xs.length ? <ul>{xs.map(x => <li key={x.id} className={x.big ? 'big' : ''}><span className="ov-t">{x.t}</span><span>{x.title || x.p || '제목 없음'}</span></li>)}</ul> : <p className="hint">비어 있어요</p>}
+    </section>) })}</div>
+}
 function PlanView({ food, places, plan, days, day, setDay, start, onEdit, onReorder }: {
   food: Food[]; places: Place[]; plan: PlanItem[]; days: string[]; day: string; setDay: (d: string) => void; start: string
   onEdit: (id: string) => void; onReorder: (items: PlanItem[]) => void
@@ -169,21 +182,26 @@ function PlanView({ food, places, plan, days, day, setDay, start, onEdit, onReor
   const [route, setRoute] = useState(false), closeRoute = useCallback(() => setRoute(false), [])
   const items = plan.filter(p => p.day === day), stops = dayStops(items, { food, places }), known = stops.filter(x => x.s).length
   const n = (d: string) => start ? Math.round((Date.parse(d) - Date.parse(start)) / 864e5) + 1 : 0
+  const chips = useRef<HTMLDivElement>(null), go = (d: string) => { setDay(d); window.scrollTo(0, 0) }
+  useEffect(() => { const b = chips.current, x = b?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (b && x) b.scrollLeft = x.offsetLeft - (b.clientWidth - x.offsetWidth) / 2 }, [day])   // 긴 여행에서도 고른 날짜가 보이게
   if (!days.length) return <div className="card empty">아직 일정이 없어요. 아래 [일정 추가]로 시작해요.</div>
   return <>
-    <div className="chips scroll">
-      {days.map(d => (
-        <button key={d} className="chip" aria-pressed={day === d} onClick={() => setDay(d)}>
-          {n(d) > 0 && <b>{n(d)}일차 </b>}{md(d)} <span className="sub">{weekday(d)}</span>
+    <div className="chips scroll days" ref={chips}>
+      {days.length > 1 && <button type="button" className="chip" aria-pressed={day === ALL} onClick={() => go(ALL)}>전체</button>}
+      {days.map((d, i) => (
+        <button key={d} type="button" className="chip" aria-pressed={day === d} aria-label={`${n(d) > 0 ? n(d) + '일차 ' : ''}${md(d)} ${weekday(d)}`} onClick={() => go(d)}>
+          {i && days[i - 1].slice(0, 7) !== d.slice(0, 7) ? md(d) : +d.slice(8)} <span className="sub">{weekday(d)}</span>
         </button>
       ))}
     </div>
-    {known > 1 && <button type="button" className="btn sm day-btn" onClick={() => setRoute(true)}>하루 동선 보기 · {known}곳</button>}
+    {day === ALL ? <PlanAll plan={plan} days={days} n={n} onPick={go} /> : <>
+    <div className="day-h"><h2>{md(day)} ({weekday(day)}){' '}{n(day) > 0 && <span className="sub">{n(day)}일차</span>}</h2>
+      {known > 1 && <button type="button" className="btn sm" onClick={() => setRoute(true)}>하루 동선 보기 · {known}곳</button>}</div>
     {route && <DaySheet title={`${md(day)} ${weekday(day)} 동선`} stops={stops} onEdit={id => { closeRoute(); onEdit(id) }} onClose={closeRoute} />}
     {!items.length && <div className="card empty">이날은 아직 일정이 없어요.</div>}
     <SortableList ids={items.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => items.find(x => x.id === id)!))}>
       <div className="tl">{items.map(it => <SortableItem key={it.id} id={it.id}><PlanCard it={it} spot={planSpot(it, { food, places })} onEdit={() => onEdit(it.id)} /></SortableItem>)}</div>
-    </SortableList>
+    </SortableList></>}
   </>
 }
 
@@ -191,7 +209,7 @@ function PlanCard({ it, spot, onEdit }: { it: PlanItem; spot: ReturnType<typeof 
   const [open, setOpen] = useState(false)
   const [big, setBig] = useState('')
   const routes = routesOf(it), links = (it.links || []).filter(l => !spot || mapQuery(l.u) !== spot.q)   // 예전에 넣어 둔 구글맵 링크는 지도 버튼과 겹쳐서 뺌
-  const d = it.d || []
+  const d = it.d || [], short = d.length > 0 && d.every(x => typeof x === 'string') && (d as string[]).join('\n').split('\n').length <= 2 && d.join('').length <= 80   // 한두 줄이면 바로 보여 줌
   return (
     <article className={'ev card' + (it.big ? ' big' : '')}>
       <EditBtn onClick={onEdit} />
@@ -204,12 +222,12 @@ function PlanCard({ it, spot, onEdit }: { it: PlanItem; spot: ReturnType<typeof 
         {routes.map((r, i) => <RouteRow key={i} r={r} />)}
         {(spot || links.length > 0) && <div className="links">{spot && <MapBtn {...spot} />}{links.map((l, i) => <a key={i} className="btn sm" href={l.u} target="_blank" rel="noreferrer">{l.l || l.u.replace(/^https?:\/\//, '')}</a>)}</div>}
         {d.length > 0 && <>
-          <div className={'ev-d' + (open ? ' open' : '')}>
+          <div className={'ev-d' + (open || short ? ' open' : '')}>
             {d.map((x, i) => typeof x === 'string' ? <p key={i}>{x}</p>
               : x.k ? <h4 key={i}>{x.k}</h4>
               : x.u ? <a key={i} className="lnk" href={x.u} target="_blank" rel="noreferrer">{x.l || x.u}</a> : null)}
           </div>
-          <button className="more" onClick={() => setOpen(!open)}>{open ? '접기' : '자세히'}</button>
+          {!short && <button className="more" onClick={() => setOpen(!open)}>{open ? '접기' : '자세히'}</button>}
         </>}
       </div>
       {big && <Sheet title={it.title || '사진'} onClose={() => setBig('')}><img className="lightbox" src={big} alt="" /></Sheet>}
@@ -265,15 +283,13 @@ function FoodView({ plan, onPlan, food, areas, area, setArea, onAreas, onEdit, o
     <SortableList ids={list.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => list.find(x => x.id === id)!))}>
       <div className="grid">{list.map(f => (
         <SortableItem key={f.id} id={f.id}>
-          <article className="card spot">
-            <EditBtn onClick={() => onEdit(f.id)} />
-            <div className="spot-h"><h3>{f.n}{f.tag && <span className="tag">{f.tag}</span>}</h3>{f.s ? <span className="stars">추천 {'★'.repeat(f.s)}</span> : null}</div>
-            <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}<AsOf at={f.asOf} /></div>
+          <FoldCard onEdit={() => onEdit(f.id)} name={<>{f.n}{f.tag && <span className="tag">{f.tag}</span>}</>} side={f.s ? <span className="stars">추천 {'★'.repeat(f.s)}</span> : null}
+            meta={[f.a, f.k, f.pr].filter(Boolean).join(' · ')} asOf={f.asOf} mini={<><PlanMini pick={{ col: 'food', x: f }} plan={plan} /><RvMini col="food" id={f.id} /></>} peek={f.note}>
             {(f.h || f.closed) && <div className="small">{[f.h, f.closed].filter(Boolean).join(' · ')}</div>}
             {f.note && <Note text={f.note} />}
             <SpotReviews col="food" id={f.id} />
             <SpotLinks q={f.q} n={f.n} addr={f.addr} at={spotAt(f.city)} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /><ReviewBtn col="food" id={f.id} n={f.n} /></SpotLinks>
-          </article>
+          </FoldCard>
         </SortableItem>
       ))}</div>
     </SortableList>
@@ -311,16 +327,14 @@ function PlacesView({ plan, onPlan, places, areas, area, setArea, theme, setThem
       <SortableList ids={ps.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => ps.find(x => x.id === id)!))}>
         <div className="grid">{ps.map(p => (
           <SortableItem key={p.id} id={p.id}>
-            <article className="card spot">
-              <EditBtn onClick={() => onEdit(p.id)} />
-              <div className="spot-h"><h3>{p.n}{p.tag && <span className="tag">{p.tag}</span>}</h3>{p.res && <span className="pill">{p.res}</span>}</div>
-              <div className="muted small">{[p.area !== g || plain(g) ? p.area : '', p.k].filter(Boolean).join(' · ')}{p.u && <span className="tag warn">영업 확인 필요</span>}<AsOf at={p.asOf} /></div>
+            <FoldCard onEdit={() => onEdit(p.id)} name={<>{p.n}{p.tag && <span className="tag">{p.tag}</span>}</>} side={p.res && <span className="pill">{p.res}</span>}
+              meta={<>{[p.area !== g || plain(g) ? p.area : '', p.k].filter(Boolean).join(' · ')}{p.u && <span className="tag warn">영업 확인 필요</span>}</>} asOf={p.asOf} mini={<><PlanMini pick={{ col: 'places', x: p }} plan={plan} /><RvMini col="places" id={p.id} /></>} peek={p.loc}>
               {themesOf(p).length > 0 && <div className="pills">{themesOf(p).map(x => <span key={x} className="pill"># {x}</span>)}</div>}
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
               <SpotReviews col="places" id={p.id} />
               <SpotLinks q={p.q} n={p.n} addr={p.addr} at={spotAt(p.city)} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /><ReviewBtn col="places" id={p.id} n={p.n} /></SpotLinks>
-            </article>
+            </FoldCard>
           </SortableItem>
         ))}</div>
       </SortableList>
