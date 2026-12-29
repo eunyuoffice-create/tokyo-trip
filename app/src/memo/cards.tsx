@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Img } from '../images'
 import type { Block, Memo, MemoItem } from '../useList'
-import { mapUrl } from '../util'
 import { infoDocOf } from './doc'
 import { Body, copyText, Inline, LinkBtns } from './format'
 import { useToast } from '../components/Sheet'
 import { AsOf } from '../components/Spot'
+import { MapBtn } from '../components/Maps'
 import { Sheet } from '../components/Sheet'
 
 export const TRIP_MOVE = 'note-move'   // 도쿄: '공항 ↔ 이케부쿠로' 이동 메모
@@ -126,7 +126,7 @@ export function InfoBody({ m0, onBlock }: { m0: Memo; onBlock?: (blockId: string
         {(h.cin || h.cout) && <><dt>체크인·아웃</dt><dd>{[h.cin && '체크인 ' + h.cin, h.cout && '체크아웃 ' + h.cout].filter(Boolean).join(' · ')}</dd></>}
       </dl>
       <InfoSub text={m.body} />
-      <div className="links">{mapq && <a className="btn sm" href={mapUrl(mapq)} target="_blank" rel="noreferrer">지도 열기 ↗</a>}{(m.links || []).filter(x => x.u).map((x, i) => <a key={i} className="btn sm" href={x.u} target="_blank" rel="noreferrer">{x.l || x.u} ↗</a>)}</div>
+      <div className="links">{mapq && <MapBtn q={mapq} label="지도 열기 ↗" n={m.title} zh={h.nameJa} addr={h.addrJa} tel={h.tel} />}{(m.links || []).filter(x => x.u).map((x, i) => <a key={i} className="btn sm" href={x.u} target="_blank" rel="noreferrer">{x.l || x.u} ↗</a>)}</div>
       {cps.length > 0 && <div className={'cpwrap' + (cpOpen ? ' open' : '')}>
         <button type="button" className="cptoggle" onClick={() => setCpOpen(!cpOpen)}>{cpOpen ? '복사용 정보 접기' : '복사용 정보 자세히 보기'}</button>
         <div className="cpl">{cps.map(([l, v, tel]) => <div key={l} className="cprow"><div><span className="hint">{l}</span><b>{v}</b></div><div className="cpa">{tel && <a className="cpbtn" href={'tel:' + v}>전화</a>}<CopyBtn text={v!} /></div></div>)}</div>

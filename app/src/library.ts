@@ -5,13 +5,14 @@ import type { Op } from './outbox'
 import { infoDocOf } from './memo/doc'
 import type { Memo } from './useList'
 import { newId } from './useTrip'
+import { isChina } from './util'
 
 export type LibCol = 'food' | 'places' | 'memos'
 export type LibTrip = { id: string; title: string; city: string; country: string; start: string; other?: boolean }   // other = 내가 없는 여행: 보기·담기만 되고 id 는 진짜가 아님
 type Row = (Food | Place) & { trip: string; upd?: number }
 export type Library = { v: string; trips: LibTrip[]; food: (Food & { trip: string })[]; places: (Place & { trip: string })[]; memos?: (Memo & { trip: string; upd?: number })[] }
 /** 여러 여행에 있는 같은 곳은 하나로. from = 이 곳이 있는 여행 이름들 */
-export type LibItem = { key: string; col: LibCol; city: string; area: string; asOf: string; from: string[]; d: Food & Place; m?: Memo; text?: string
+export type LibItem = { key: string; col: LibCol; city: string; area: string; asOf: string; from: string[]; d: Food & Place; m?: Memo; text?: string; cn?: boolean   // cn = 중국에 있는 곳 (지도 버튼이 다름)
   src: Src[] }   // src = 이 곳이 들어 있는 원본들. 맨 앞이 지금 보여 주는 내용
 export type Src = { trip: string; title: string; other?: boolean; row: { id: string } & Partial<Food & Place & Memo> }
 export const MY = 'my'   // 여행에 안 묶인, 모아보기에 직접 쓴 것 (모두 보고 나만 고침)
@@ -49,7 +50,7 @@ export function libItems(lib: Library, except = ''): LibItem[] {
     const { trip, upd = 0, ...d } = row, t = trips.get(trip); if (!t || trip === except || !d.n || d.nolib) continue
     const city = d.city || cityOf(t), area = areaOf(col, d), key = [col, city, norm(d.n), norm(area)].join('|')
     const now = month(Date.now()), start = t.start.slice(0, 7)
-    const it = { key, col, city, area, d: d as Food & Place, upd, from: [t.title], src: [{ trip, title: t.title, other: t.other, row: d }], asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
+    const it = { key, col, city, area, d: d as Food & Place, upd, from: [t.title], src: [{ trip, title: t.title, other: t.other, row: d }], cn: isChina(d.city ? { city: d.city } : t), asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
     add(it)
   }
   for (const { trip, upd = 0, ...m0 } of [...lib.memos || []].sort((a, b) => memoAt(b) - memoAt(a))) {   // 메모는 order 가 큰 게 위
@@ -78,8 +79,8 @@ export function addedCheck(all: LibItem[], col: LibCol, items: (Food | Place | M
 }
 
 const FIELDS: Record<'food' | 'places', (keyof (Food & Place))[]> = {
-  food: ['n', 'a', 't', 'k', 'pr', 'h', 'closed', 's', 'note', 'tag', 'q', 'link', 'links'],
-  places: ['n', 'g', 'area', 'th', 'k', 'h', 'res', 'loc', 'tag', 'q', 'link', 'links', 'u'],
+  food: ['n', 'a', 't', 'k', 'pr', 'h', 'closed', 's', 'note', 'tag', 'q', 'addr', 'link', 'links'],
+  places: ['n', 'g', 'area', 'th', 'k', 'h', 'res', 'loc', 'tag', 'q', 'addr', 'link', 'links', 'u'],
 }
 /** 복사하는 저장 명령. 원래 여행은 안 건드림 */
 export function copyOps(items: LibItem[], target: { city: string; country: string }, lists: Partial<Record<LibCol, { order?: number }[]>>): Op[] {

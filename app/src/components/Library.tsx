@@ -54,7 +54,7 @@ function Browser({ items, col, setCol, home, picked, setPicked, isAdded = none, 
       {(x.d.note || x.d.loc) && <Note text={x.d.note || x.d.loc || ''} />}
       <div className="muted small lib-from">{x.from[0]}{x.from.length > 1 && ` 외 ${x.from.length - 1}`}<AsOf at={x.asOf} /></div>
       {x.m && <MemoPeek m={x.m} />}
-      <SpotLinks q={x.d.q} links={x.d.links} link={x.d.link} />
+      <SpotLinks q={x.d.q} n={x.d.n} addr={x.d.addr} at={{ cn: !!x.cn, city: x.city }} links={x.d.links} link={x.d.link} />
     </article> })}</div>
     {onAdd && !picked.size && <div className="addbar low"><button type="button" className="btn primary" onClick={() => onAdd({ city: city === '도시 미정' ? '' : city, area: area === '전체' ? '' : area })}>+ {NAME[col]} 쓰기</button></div>}
   </div>

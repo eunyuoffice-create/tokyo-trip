@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Food, Link, Place, PlanItem } from '../api'
 import type { Op } from '../outbox'
 import { newId } from '../useTrip'
-import { mapUrl, md, weekday } from '../util'
+import { md, weekday } from '../util'
 import { cleanLinks, Field, Text } from './fields'
 import { Sheet } from './Sheet'
 
@@ -30,9 +30,9 @@ export function ToPlanSheet({ pick, plan, days, defaultDay, onSave, onClose }: {
   function submit(e: React.FormEvent) {
     e.preventDefault(); if (!day) return
     const f = pick.col === 'food' ? pick.x : null, p = pick.col === 'places' ? pick.x : null
-    const links: Link[] = [...(x.q ? [{ l: '지도', u: mapUrl(x.q) }] : []), ...cleanLinks(x.links?.length ? x.links : x.link ? [{ l: '링크', u: x.link }] : [])]
+    const links: Link[] = cleanLinks(x.links?.length ? x.links : x.link ? [{ l: '링크', u: x.link }] : [])
     const d = [[x.h, f?.closed].filter(Boolean).join(' · '), p?.res || '', f?.note || p?.loc || ''].filter(Boolean)
-    onSave({ op: 'set', col: 'plan', id: newId(), data: { day, title: x.n, from: fromKey(pick), order: orderFor(plan.filter(i => i.day === day), t), ...(t.trim() ? { t: t.trim() } : {}), ...(f?.a || p?.area ? { p: f?.a || p?.area } : {}), ...(links.length ? { links } : {}), ...(d.length ? { d } : {}) } }, day)
+    onSave({ op: 'set', col: 'plan', id: newId(), data: { day, title: x.n, from: fromKey(pick), order: orderFor(plan.filter(i => i.day === day), t), ...(t.trim() ? { t: t.trim() } : {}), ...(f?.a || p?.area ? { p: f?.a || p?.area } : {}), ...(x.q ? { q: x.q } : {}), ...(links.length ? { links } : {}), ...(d.length ? { d } : {}) } }, day)
   }
   return <Sheet title="일정에 넣기" onClose={onClose} footer={days.length > 0 && <div className="actions"><button type="submit" form="toplan-form" className="btn primary grow">{md(day)} 일정에 넣기</button></div>}>
     {!days.length ? <p className="muted">여행 날짜가 아직 없어요. 설정의 [여행 수정]에서 날짜를 먼저 정해 주세요.</p> : <form id="toplan-form" className="ed" onSubmit={submit} autoComplete="off">

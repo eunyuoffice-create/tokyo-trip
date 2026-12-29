@@ -17,11 +17,12 @@ export type Route = { f: string; t: string; how?: string; fq?: string; tq?: stri
 export type PlanItem = {
   id: string; day: string; t?: string; ts?: string; p?: string; title?: string; pills?: string[]; big?: boolean
   d?: DItem[]; r?: Route | Route[]; links?: Link[]; images?: string[]; order?: number
+  q?: string   // 지도 검색어 (지도 버튼·하루 동선)
   from?: string   // 맛집·갈 곳에서 [+ 일정]으로 넣은 것: 'food:<id>' | 'places:<id>'
 }
 // city·asOf: 다른 여행에서 가져온 것. city = 이 여행과 다른 도시일 때 원래 도시, asOf = 언제 정보인지 (YYYY-MM). nolib = 모아보기에 등록 안 함 (기본은 등록)
-export type Food = { id: string; city?: string; asOf?: string; nolib?: boolean; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; link?: string; links?: Link[]; order?: number }
-export type Place = { id: string; th?: string[]; city?: string; asOf?: string; nolib?: boolean; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
+export type Food = { id: string; city?: string; asOf?: string; nolib?: boolean; a?: string; n: string; k?: string; t?: string; h?: string; closed?: string; pr?: string; s?: number; note?: string; tag?: string; q?: string; addr?: string; link?: string; links?: Link[]; order?: number }
+export type Place = { id: string; th?: string[]; city?: string; asOf?: string; nolib?: boolean; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; addr?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
 /** 장소의 테마(오타쿠·해리포터 등, 여러 개). 지역과 따로 겹쳐서 거름 */
 export const themesOf = (p: Partial<Place>): string[] => Array.isArray(p.th) ? p.th : []
 export type ColName = 'plan' | 'food' | 'places'

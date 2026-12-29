@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { themesOf, api, type ColName, type Food, type Place, type PlanItem, type Route as R, type Trip, type User } from '../api'
 import { AreasEditor, FoodEditor, PlaceEditor, PlanEditor, type EditTarget } from '../components/Editors'
@@ -21,7 +21,8 @@ import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { DropDock, KeepSheet } from '../memo/Drops'
 import { norm } from '../library'
 import { ToPlanBtn, ToPlanSheet, type Pick } from '../components/ToPlan'
-import { dateRange, dday, dirUrl, md, todayLocal, weekday } from '../util'
+import { DaySheet, dayStops, MapBtn, MapCtx, planSpot } from '../components/Maps'
+import { dateRange, dday, dirUrl, hasHan, isChina, mapQuery, md, routesOf, todayLocal, weekday } from '../util'
 
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))]
 function rangeDays(a: string, b: string) {
@@ -79,6 +80,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
     const ops = reorderOps(col, items); if (ops.length) save(ops, '순서를 바꿨어요')
   }, [save])
 
+  const mapAt = useMemo(() => ({ cn: !!c && isChina(c.trip), city: c?.trip.city || '' }), [c])
   const today = todayLocal()
   const days = useMemo(() => c ? uniq([...rangeDays(c.trip.start, c.trip.end), ...c.plan.map(p => p.day)]).sort() : [], [c])
   const curDay = days.includes(day) ? day : (days.includes(today) ? today : days[0] || '')
@@ -105,7 +107,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const editItem = <T extends { id: string },>(list: T[]) => edit?.id ? list.find(x => x.id === edit.id) || null : null
 
   return (
-    <div className="page has-tabs has-bar">
+    <MapCtx.Provider value={mapAt}><div className="page has-tabs has-bar">
       <header className="top">
         <div className="tt">
           <h1><button type="button" aria-label={`${t.title} · 내 여행 목록 열기`} onClick={() => setMenu('trips')}>{t.title}<i className="chev" aria-hidden="true" /></button></h1>
@@ -120,7 +122,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {!!L.d?.joins?.length && <JoinBar tripId={tripId} joins={L.d.joins} onDone={() => { load(); L.load() }} />}
       {isDemo(tripId) && <div className="demo-bar"><div><b>예시예요 · 고쳐도 저장되지 않아요</b>{DEMO_TIPS[sub] && <p>{DEMO_TIPS[sub]}</p>}</div><Link to="/" className="btn sm">나가기</Link></div>}
       <Routes>
-        <Route index element={<PlanView plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
+        <Route index element={<PlanView food={c.food} places={c.places} plan={c.plan} days={days} day={curDay} setDay={setDay} start={t.start} onEdit={id => setEdit({ col: 'plan', id })} onReorder={items => reorder('plan', items)} />} />
         <Route path="food" element={<FoodView plan={c.plan} onPlan={x => setToPlan({ col: 'food', x })} food={c.food} areas={foodAreas} area={area} setArea={setArea} onAreas={() => setAreaEdit('food')} onEdit={id => setEdit({ col: 'food', id })} onReorder={items => reorder('food', items)} />} />
         <Route path="places" element={<PlacesView plan={c.plan} onPlan={x => setToPlan({ col: 'places', x })} places={c.places} areas={placeAreas} area={placeArea} setArea={setPlaceArea} theme={theme} setTheme={setTheme} onAreas={() => setAreaEdit('places')} onEdit={id => setEdit({ col: 'places', id })} onReorder={items => reorder('places', items)} />} />
         <Route path="memo" element={<MemoView tripId={tripId} d={L.d} me={L.d ? L.d.me : c.me} people={t.members.map(m => m.name)} out={t.members.flatMap((m, i) => m.out ? [i] : [])} write={L.write} onLibrary={isDemo(tripId) || !L.d ? undefined : () => setLib('memos')} />} />
@@ -150,17 +152,18 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         defaultArea={area !== '전체' ? area : foodAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'places' && <PlaceEditor item={editItem(c.places)} draft={c.places.some(p => themesOf(p).includes(theme)) ? { th: [theme] } : undefined} groups={groups} areas={placeAreas.length ? placeAreas : uniq([t.city, '기타'])} places={c.places}
         defaultArea={placeAreas.includes(placeArea) ? placeArea : placeAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
-    </div>
+    </div></MapCtx.Provider>
   )
 }
 
 
 /* ---------- 일정 ---------- */
-function PlanView({ plan, days, day, setDay, start, onEdit, onReorder }: {
-  plan: PlanItem[]; days: string[]; day: string; setDay: (d: string) => void; start: string
+function PlanView({ food, places, plan, days, day, setDay, start, onEdit, onReorder }: {
+  food: Food[]; places: Place[]; plan: PlanItem[]; days: string[]; day: string; setDay: (d: string) => void; start: string
   onEdit: (id: string) => void; onReorder: (items: PlanItem[]) => void
 }) {
-  const items = plan.filter(p => p.day === day)
+  const [route, setRoute] = useState(false), closeRoute = useCallback(() => setRoute(false), [])
+  const items = plan.filter(p => p.day === day), stops = dayStops(items, { food, places }), known = stops.filter(x => x.s).length
   const n = (d: string) => start ? Math.round((Date.parse(d) - Date.parse(start)) / 864e5) + 1 : 0
   if (!days.length) return <div className="card empty">아직 일정이 없어요. 아래 [일정 추가]로 시작해요.</div>
   return <>
@@ -171,17 +174,19 @@ function PlanView({ plan, days, day, setDay, start, onEdit, onReorder }: {
         </button>
       ))}
     </div>
+    {known > 1 && <button type="button" className="btn sm day-btn" onClick={() => setRoute(true)}>하루 동선 보기 · {known}곳</button>}
+    {route && <DaySheet title={`${md(day)} ${weekday(day)} 동선`} stops={stops} onEdit={id => { closeRoute(); onEdit(id) }} onClose={closeRoute} />}
     {!items.length && <div className="card empty">이날은 아직 일정이 없어요.</div>}
     <SortableList ids={items.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => items.find(x => x.id === id)!))}>
-      <div className="tl">{items.map(it => <SortableItem key={it.id} id={it.id}><PlanCard it={it} onEdit={() => onEdit(it.id)} /></SortableItem>)}</div>
+      <div className="tl">{items.map(it => <SortableItem key={it.id} id={it.id}><PlanCard it={it} spot={planSpot(it, { food, places })} onEdit={() => onEdit(it.id)} /></SortableItem>)}</div>
     </SortableList>
   </>
 }
 
-function PlanCard({ it, onEdit }: { it: PlanItem; onEdit: () => void }) {
+function PlanCard({ it, spot, onEdit }: { it: PlanItem; spot: ReturnType<typeof planSpot>; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
   const [big, setBig] = useState('')
-  const routes = it.r ? (Array.isArray(it.r) ? it.r : [it.r]) : []
+  const routes = routesOf(it), links = (it.links || []).filter(l => !spot || mapQuery(l.u) !== spot.q)   // 예전에 넣어 둔 구글맵 링크는 지도 버튼과 겹쳐서 뺌
   const d = it.d || []
   return (
     <article className={'ev card' + (it.big ? ' big' : '')}>
@@ -193,7 +198,7 @@ function PlanCard({ it, onEdit }: { it: PlanItem; onEdit: () => void }) {
         {it.pills && it.pills.length > 0 && <div className="pills">{it.pills.map(p => <span key={p} className="pill">{p}</span>)}</div>}
         {it.images && it.images.length > 0 && <div className="thumbs view">{it.images.map(id => <Img key={id} id={id} className="photo" onClick={setBig} />)}</div>}
         {routes.map((r, i) => <RouteRow key={i} r={r} />)}
-        {it.links && it.links.length > 0 && <div className="links">{it.links.map((l, i) => <a key={i} className="btn sm" href={l.u} target="_blank" rel="noreferrer">{l.l || l.u.replace(/^https?:\/\//, '')}</a>)}</div>}
+        {(spot || links.length > 0) && <div className="links">{spot && <MapBtn {...spot} />}{links.map((l, i) => <a key={i} className="btn sm" href={l.u} target="_blank" rel="noreferrer">{l.l || l.u.replace(/^https?:\/\//, '')}</a>)}</div>}
         {d.length > 0 && <>
           <div className={'ev-d' + (open ? ' open' : '')}>
             {d.map((x, i) => typeof x === 'string' ? <p key={i}>{x}</p>
@@ -209,7 +214,10 @@ function PlanCard({ it, onEdit }: { it: PlanItem; onEdit: () => void }) {
 }
 
 function RouteRow({ r }: { r: R }) {
+  const { cn } = useContext(MapCtx)
   const icon = r.mode === 'walking' ? '🚶' : r.mode === 'driving' ? '🚕' : '🚃'
+  const to = r.tq || (hasHan(r.t) ? r.t : '')
+  if (cn && !r.url && to) return <div className="route"><span className="route-ft">{icon} {r.f} → {r.t}{r.price && <span className="rprice">{r.price}</span>}</span>{r.how && <span className="route-how">{r.how}</span>}<div className="links"><MapBtn q={to} n={r.t} /></div></div>
   return (
     <a className="route" href={r.url || dirUrl(r.fq || r.f, r.tq || r.t, r.mode)} target="_blank" rel="noreferrer">
       <span className="route-ft">{icon} {r.f} → {r.t}{r.price && <span className="rprice">{r.price}</span>}</span>
@@ -218,6 +226,9 @@ function RouteRow({ r }: { r: R }) {
     </a>
   )
 }
+
+/** 다른 도시 여행에서 가져온 곳이면 그 도시의 지도로 */
+const spotAt = (city?: string) => city ? { cn: isChina({ city }), city } : undefined
 
 /* 지역 탭 줄 (맛집·갈 곳 공용) */
 function AreaChips({ areas, cur, setArea, onAreas }: { areas: string[]; cur: string; setArea: (a: string) => void; onAreas: () => void }) {
@@ -254,7 +265,7 @@ function FoodView({ plan, onPlan, food, areas, area, setArea, onAreas, onEdit, o
             <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}<AsOf at={f.asOf} /></div>
             {(f.h || f.closed) && <div className="small">{[f.h, f.closed].filter(Boolean).join(' · ')}</div>}
             {f.note && <Note text={f.note} />}
-            <SpotLinks q={f.q} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /></SpotLinks>
+            <SpotLinks q={f.q} n={f.n} addr={f.addr} at={spotAt(f.city)} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /></SpotLinks>
           </article>
         </SortableItem>
       ))}</div>
@@ -297,7 +308,7 @@ function PlacesView({ plan, onPlan, places, areas, area, setArea, theme, setThem
               {themesOf(p).length > 0 && <div className="pills">{themesOf(p).map(x => <span key={x} className="pill"># {x}</span>)}</div>}
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
-              <SpotLinks q={p.q} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /></SpotLinks>
+              <SpotLinks q={p.q} n={p.n} addr={p.addr} at={spotAt(p.city)} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /></SpotLinks>
             </article>
           </SortableItem>
         ))}</div>

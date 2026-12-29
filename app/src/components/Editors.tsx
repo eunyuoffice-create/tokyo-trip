@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { themesOf, type ColName, type Food, type Link, type Place, type PlanItem, type Route } from '../api'
 import type { Op } from '../outbox'
-import { md, weekday } from '../util'
+import { hasHan, isChina, mapQuery, md, weekday } from '../util'
+import { bakedQ, MapCtx } from './Maps'
 import { newId } from '../useTrip'
 import { ArmButton, Sheet, useToast } from './Sheet'
 import { Area, BlocksEditor, Chips, cleanLinks, cleanRoutes, Field, fromBlocks, ImagesEditor, LinksEditor, RoutesEditor, Text, toBlocks, Toggle, type Block } from './fields'
@@ -27,14 +28,21 @@ function Footer({ isNew, onDelete }: { isNew: boolean; onDelete?: () => void }) 
   </div>
 }
 
+/* 지도 검색어. 중국이면 기사님께 보여줄 주소도 */
+function MapFields({ f, up, ex, cnEx }: { f: { q: string; addr: string; city: string }; up: (p: { q?: string; addr?: string }) => void; ex: string; cnEx: string }) {
+  const ctx = useContext(MapCtx), cn = f.city ? isChina({ city: f.city }) : ctx.cn || hasHan(f.addr)
+  return <><Field label="지도 검색어" hint={cn ? '중국어로 넣으면 택시 기사님께 보여줄 수 있어요' : '현지어로 넣으면 정확해요'}><Text value={f.q} onChange={v => up({ q: v })} placeholder={'예: ' + (cn ? cnEx : ex)} /></Field>
+    {(cn || f.addr) && <Field label="중국어 주소 (있으면)"><Text value={f.addr} onChange={v => up({ addr: v })} placeholder="예: 东城区景山前街4号" /></Field>}</>
+}
+
 /* ---------- 일정 ---------- */
 export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClose }: {
   tripId: string; item: PlanItem | null; days: string[]; defaultDay: string; plan: PlanItem[]; onSave: Save; onClose: () => void
 }) {
-  const toast = useToast()
+  const toast = useToast(), useCn = useContext(MapCtx).cn
   const [f, setF] = useState(() => ({
     day: item?.day || defaultDay, t: item?.t || '', ts: item?.ts || '', title: item?.title || '', p: item?.p || '',
-    pills: (item?.pills || []).join(', '), big: !!item?.big, images: item?.images || [], links: (item?.links || []) as Link[],
+    pills: (item?.pills || []).join(', '), big: !!item?.big, images: item?.images || [], q: item?.q || bakedQ(item?.links), links: (item?.links || []).filter(l => !mapQuery(l.u) || mapQuery(l.u) !== (item?.q || bakedQ(item?.links))) as Link[],
     blocks: toBlocks(item?.d) as Block[], routes: (item?.r ? (Array.isArray(item.r) ? item.r : [item.r]) : []) as Route[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
@@ -44,7 +52,7 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
     if (!f.title.trim()) { toast('제목을 넣어주세요'); return }
     const order = item && item.day === f.day ? item.order : nextOrder(plan.filter(x => x.day === f.day))
     const data = compact({ day: f.day, t: f.t.trim(), ts: f.ts.trim(), p: f.p.trim(), title: f.title.trim(),
-      pills: f.pills.split(',').map(s => s.trim()).filter(Boolean), big: f.big, images: f.images, links: cleanLinks(f.links),
+      pills: f.pills.split(',').map(s => s.trim()).filter(Boolean), big: f.big, images: f.images, q: f.q.trim(), links: cleanLinks(f.links),
       d: fromBlocks(f.blocks), r: cleanRoutes(f.routes), order, from: item?.from })
     onSave([{ op: 'set', col: 'plan', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
@@ -60,12 +68,13 @@ export function PlanEditor({ tripId, item, days, defaultDay, plan, onSave, onClo
       </div>
       <Field label={<>제목 {req}</>}><Text value={f.title} onChange={v => up({ title: v })} placeholder="예: 해리포터 카페" autoFocus={!item} /></Field>
       <Field label="장소"><Text value={f.p} onChange={v => up({ p: v })} placeholder="예: 아카사카" /></Field>
+      <Field label="지도 검색어" hint="현지어로 넣으면 정확해요. 지도 버튼과 하루 동선에 써요"><Text value={f.q} onChange={v => up({ q: v })} placeholder={useCn ? '예: 故宫博物院' : '예: 東京スカイツリー'} /></Field>
       <Field label="태그 (쉼표로 구분)"><Text value={f.pills} onChange={v => up({ pills: v })} placeholder="예: 예약 완료, 필수" /></Field>
       <Toggle label="강조 (큰 카드)" value={f.big} onChange={v => up({ big: v })} />
       <Field label="사진 (최대 3장)"><ImagesEditor tripId={tripId} value={f.images} onChange={v => up({ images: v })} max={3} /></Field>
       <Field label="링크 버튼"><LinksEditor value={f.links} onChange={v => up({ links: v })} /></Field>
       <Field label="자세히 내용 (펼쳐서 보는 부분)"><BlocksEditor value={f.blocks} onChange={v => up({ blocks: v })} /></Field>
-      <Field label="이동 경로 (구글맵 경로 버튼이 붙어요)"><RoutesEditor value={f.routes} onChange={v => up({ routes: v })} /></Field>
+      <Field label="이동 경로 (길찾기 버튼이 붙어요)"><RoutesEditor value={f.routes} onChange={v => up({ routes: v })} /></Field>
     </form>
   </Sheet>
 }
@@ -111,7 +120,7 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, li
   const init: Partial<Food> | null | undefined = item || draft
   const [f, setF] = useState(() => ({
     n: init?.n || '', a: init?.a || defaultArea, t: init?.t || '', k: init?.k || '', pr: init?.pr || '', h: init?.h || '', closed: init?.closed || '',
-    s: init?.s ? String(init.s) : '', note: init?.note || '', tag: init?.tag || '', q: init?.q || '', reg: !init?.nolib, city: init?.city || lib?.city || '',
+    s: init?.s ? String(init.s) : '', note: init?.note || '', tag: init?.tag || '', q: init?.q || '', addr: init?.addr || '', reg: !init?.nolib, city: init?.city || lib?.city || '',
     links: (init?.links?.length ? init.links : init?.link ? [{ l: '링크', u: init.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
@@ -120,7 +129,7 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, li
     if (!f.n.trim()) { toast('가게 이름을 넣어주세요'); return }
     if (lib?.mine && !f.city.trim()) { toast('도시를 정해 주세요'); return }
     const data = compact({ n: f.n.trim(), a: f.a.trim() || '기타', t: f.t, k: f.k.trim(), pr: f.pr.trim(), h: f.h.trim(), closed: f.closed.trim(),
-      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food), nolib: !f.reg,
+      s: f.s ? +f.s : undefined, note: f.note.trim(), tag: f.tag.trim(), q: f.q.trim(), addr: f.addr.trim(), links: cleanLinks(f.links), order: item ? item.order : nextOrder(food), nolib: !f.reg,
       city: lib?.mine ? f.city.trim() : item?.city, asOf: item && [item.h, item.closed, item.pr].map(x => x || '').join() === [f.h, f.closed, f.pr].map(x => x.trim()).join() ? item.asOf : undefined })   // 가격·영업시간을 고치면 '언제 정보' 표시는 뗌
     onSave([{ op: 'set', col: 'food', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
@@ -142,7 +151,7 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, li
       <Field label="별점"><Chips options={['1', '2', '3', '4', '5']} labels={{ 1: '★', 2: '★★', 3: '★★★', 4: '★★★★', 5: '★★★★★' }} value={f.s} onChange={v => up({ s: v })} /></Field>
       <Field label="메모 (위치·팁)"><Area value={f.note} onChange={v => up({ note: v })} placeholder="예: 東口 도보 3분. 현금만" /></Field>
       <Field label="라벨 (이름 옆 작은 표시)"><Text value={f.tag} onChange={v => up({ tag: v })} placeholder="예: 트위터 추천" /></Field>
-      <Field label="구글맵 검색어" hint="현지어로 넣으면 정확해요"><Text value={f.q} onChange={v => up({ q: v })} placeholder="예: 牛かつ いろは 池袋" /></Field>
+      <MapFields f={f} up={up} ex="牛かつ いろは 池袋" cnEx="海底捞 王府井" />
       <Field label="링크 버튼"><LinksEditor value={f.links} onChange={v => up({ links: v })} /></Field>
       {!lib?.mine && <><Toggle label="모아보기에 등록" value={f.reg} onChange={v => up({ reg: v })} /><p className="hint">{LIB_HINT}</p></>}
     </form>
@@ -157,7 +166,7 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
   const init: Partial<Place> | null | undefined = item || draft
   const [f, setF] = useState(() => ({
     n: init?.n || '', g: init?.g || '그 외', area: init?.area || defaultArea, th: themesOf(init || {}), thNew: '', k: init?.k || '', h: init?.h || '', res: init?.res || '',
-    loc: init?.loc || '', tag: init?.tag || '', q: init?.q || '', u: !!init?.u, reg: !init?.nolib, city: init?.city || lib?.city || '',
+    loc: init?.loc || '', tag: init?.tag || '', q: init?.q || '', addr: init?.addr || '', u: !!init?.u, reg: !init?.nolib, city: init?.city || lib?.city || '',
     links: (init?.links?.length ? init.links : init?.link ? [{ l: '링크', u: init.link }] : []) as Link[],
   }))
   const up = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
@@ -166,7 +175,7 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
     if (!f.n.trim()) { toast('이름을 넣어주세요'); return }
     if (lib?.mine && !f.city.trim()) { toast('도시를 정해 주세요'); return }
     const data = compact({ n: f.n.trim(), g: f.g.trim() || '그 외', area: f.area.trim() || '기타', th: withNew(), k: f.k.trim(), h: f.h.trim(), res: f.res.trim(),
-      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places), nolib: !f.reg,
+      loc: f.loc.trim(), tag: f.tag.trim(), q: f.q.trim(), addr: f.addr.trim(), u: f.u, links: cleanLinks(f.links), order: item ? item.order : nextOrder(places), nolib: !f.reg,
       city: lib?.mine ? f.city.trim() : item?.city, asOf: item && (item.h || '') === f.h.trim() ? item.asOf : undefined })
     onSave([{ op: 'set', col: 'places', id: item?.id || newId(), data }], item ? '수정했어요' : '추가했어요')
   }
@@ -189,7 +198,7 @@ export function PlaceEditor({ item, groups, areas, places, defaultArea, onSave, 
       <Field label="예약"><Text value={f.res} onChange={v => up({ res: v })} placeholder="예: 예약 완료 / 선착 예매 필수" /></Field>
       <Field label="설명 (위치·팁)"><Area value={f.loc} onChange={v => up({ loc: v })} min={88} /></Field>
       <Field label="라벨 (이름 옆 작은 표시)"><Text value={f.tag} onChange={v => up({ tag: v })} placeholder="예: 트위터 추천" /></Field>
-      <Field label="구글맵 검색어"><Text value={f.q} onChange={v => up({ q: v })} placeholder="예: ちいかわパーク サンシャインシティ" /></Field>
+      <MapFields f={f} up={up} ex="ちいかわパーク サンシャインシティ" cnEx="故宫博物院" />
       <Field label="링크 버튼"><LinksEditor value={f.links} onChange={v => up({ links: v })} /></Field>
       <Toggle label="영업 확인 필요 표시" value={f.u} onChange={v => up({ u: v })} />
       {!lib?.mine && <><Toggle label="모아보기에 등록" value={f.reg} onChange={v => up({ reg: v })} /><p className="hint">{LIB_HINT}</p></>}

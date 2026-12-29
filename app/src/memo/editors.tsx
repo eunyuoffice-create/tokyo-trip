@@ -211,7 +211,7 @@ export function InfoEditor({ tripId, memo, type: newType, onSave, onClose, lib, 
         <div className="row2">{hf('zip', '우편번호', '171-0022')}{hf('tel', '전화', '03-0000-0000')}</div>
         {hf('addr', '위치 설명', '○○역 도보 5분')}
         <div className="row2">{hf('cin', '체크인', '15:00')}{hf('cout', '체크아웃', '11:00')}</div>
-        {hf('q', '구글맵 검색어', 'ホテルリソル池袋')}
+        {hf('q', '지도 검색어', 'ホテルリソル池袋')}
       </>}
       {type !== 'doc' && <><Field label="메모"><Area value={body} onChange={setBody} min={88} placeholder={type === 'flight' ? '예약번호 안내, 전자신고 링크 등' : ''} /><FormatHelp /></Field>
         <Field label="링크"><LinksEditor value={links} onChange={setLinks} /></Field></>}
