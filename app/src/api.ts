@@ -25,8 +25,10 @@ export type Food = { id: string; city?: string; asOf?: string; nolib?: boolean; 
 export type Place = { id: string; th?: string[]; city?: string; asOf?: string; nolib?: boolean; g?: string; area?: string; n: string; k?: string; h?: string; res?: string; loc?: string; tag?: string; q?: string; addr?: string; link?: string; links?: Link[]; u?: boolean; order?: number }
 /** 장소의 테마(오타쿠·해리포터 등, 여러 개). 지역과 따로 겹쳐서 거름 */
 export const themesOf = (p: Partial<Place>): string[] => Array.isArray(p.th) ? p.th : []
+/** 다녀온 후기. id = '<food|places>:<카드 id>:<멤버 번호>' */
+export type Review = { id: string; s: number; text?: string; upd?: number }
 export type ColName = 'plan' | 'food' | 'places'
-export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; areas?: string[]; placeAreas?: string[]; at: number }   // 지역 탭의 순서·빈 지역: 맛집 meta/areas, 갈 곳 meta/placeAreas
+export type Content = { v: string; me: number | null; trip: Trip; plan: PlanItem[]; food: Food[]; places: Place[]; reviews?: Review[]; areas?: string[]; placeAreas?: string[]; at: number }   // 지역 탭의 순서·빈 지역: 맛집 meta/areas, 갈 곳 meta/placeAreas
 
 export class ApiError extends Error { code: string; offline: boolean
   data?: Record<string, unknown>
@@ -82,10 +84,10 @@ const toList = <T,>(o: Record<string, Omit<T, 'id'>> | undefined) =>
 export const contentKey = (tripId: string) => 'v2_content_' + tripId
 export async function fetchContent(tripId: string): Promise<Content> {
   const prev = store.get<Content>(contentKey(tripId))
-  type Raw = { unchanged?: boolean; v: string; me: number | null; trip: Trip; plan: Record<string, Omit<PlanItem, 'id'>>; food: Record<string, Omit<Food, 'id'>>; places: Record<string, Omit<Place, 'id'>>; meta?: { areas?: { list?: string[] }; placeAreas?: { list?: string[] } } }
+  type Raw = { unchanged?: boolean; v: string; me: number | null; trip: Trip; plan: Record<string, Omit<PlanItem, 'id'>>; food: Record<string, Omit<Food, 'id'>>; places: Record<string, Omit<Place, 'id'>>; reviews?: Record<string, Omit<Review, 'id'>>; meta?: { areas?: { list?: string[] }; placeAreas?: { list?: string[] } } }
   const j = await api<Raw>('content', { tripId, v: prev?.v })
   if (j.unchanged && prev) { const next = { ...prev, at: Date.now() }; store.set(contentKey(tripId), next); return next }
-  const next: Content = { v: j.v, me: j.me, trip: j.trip, plan: toList<PlanItem>(j.plan), food: toList<Food>(j.food), places: toList<Place>(j.places), areas: j.meta?.areas?.list || [], placeAreas: j.meta?.placeAreas?.list || [], at: Date.now() }
+  const next: Content = { v: j.v, me: j.me, trip: j.trip, plan: toList<PlanItem>(j.plan), food: toList<Food>(j.food), places: toList<Place>(j.places), reviews: toList<Review>(j.reviews), areas: j.meta?.areas?.list || [], placeAreas: j.meta?.placeAreas?.list || [], at: Date.now() }
   store.set(contentKey(tripId), next)
   return next
 }

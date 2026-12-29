@@ -10,8 +10,8 @@ const dayAt = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n);
 
 export const DEMO_TIPS: Record<string, string> = {
   '': '날짜를 눌러 하루 일정을 봐요. [하루 동선 보기]는 그날 갈 곳을 지도에서 이어 줘요. 연필로 고치고, 길게 눌러 끌면 순서가 바뀌어요. 오른쪽 아래 말풍선에는 링크·후보를 잠깐 던져 둬요.',
-  food: '가고 싶은 식당을 지역별로 모아 둬요. [지도]를 누르면 구글맵이 열리고, [+ 일정]을 누르면 고른 날 일정에 들어가요.',
-  places: '가고 싶은 곳을 지역별로 모아 둬요. [+ 일정]을 누르면 고른 날 일정에 들어가요.',
+  food: '가고 싶은 식당을 지역별로 모아 둬요. [지도]를 누르면 구글맵이 열리고, [+ 일정]을 누르면 고른 날 일정에 들어가요. 다녀온 뒤에는 [다녀왔어요]로 별점과 후기를 남겨요.',
+  places: '가고 싶은 곳을 지역별로 모아 둬요. [+ 일정]을 누르면 고른 날 일정에 들어가고, 다녀온 뒤에는 [다녀왔어요]로 후기를 남겨요.',
   memo: '내 메모는 나만, 공용 메모는 같이 보고 체크해요. 아래 [여행 정보]에서 디저트 체크리스트를 눌러 보세요.',
   ledger: '공용 지출을 넣으면 누가 얼마를 줘야 하는지 계산돼요. 개인 지출은 나만 보여요. 사진이 붙은 지출을 누르면 영수증을 볼 수 있어요.',
 }
@@ -39,7 +39,8 @@ export function demoContent(me: Member): Content {
     { id: 'g2', g: '관광', area: '오사카성', n: '오사카성', k: '공원 산책', q: '大阪城' },
     { id: 'g3', g: '쇼핑', area: '난바', n: '신사이바시 상점가', k: '선물 · 드럭스토어', q: '心斎橋筋商店街' },
   ])
-  return { v: '', me: 0, trip: trip(me), plan, food, places, areas: [], placeAreas: [], at: Date.now() }
+  return { v: '', me: 0, trip: trip(me), plan, food, places, areas: [], placeAreas: [],
+    reviews: [{ id: 'food:f1:1', s: 5, text: '줄은 길지만 또 가고 싶음!' }, { id: 'food:f2:0', s: 4, text: '국물이 진해요' }, { id: 'food:f2:1', s: 3 }, { id: 'places:g1:1', s: 5, text: '밤에 가야 예뻐요' }], at: Date.now() }
 }
 
 export function demoList(): ListData {

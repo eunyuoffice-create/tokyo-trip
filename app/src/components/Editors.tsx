@@ -148,7 +148,7 @@ export function FoodEditor({ item, areas, food, defaultArea, onSave, onClose, li
         <Field label="영업시간"><Text value={f.h} onChange={v => up({ h: v })} placeholder="11:00~22:00" /></Field>
         <Field label="휴무일"><Text value={f.closed} onChange={v => up({ closed: v })} placeholder="수 휴무 / 무휴" /></Field>
       </div>
-      <Field label="별점"><Chips options={['1', '2', '3', '4', '5']} labels={{ 1: '★', 2: '★★', 3: '★★★', 4: '★★★★', 5: '★★★★★' }} value={f.s} onChange={v => up({ s: v })} /></Field>
+      <Field label="추천 (다녀온 별점은 카드의 [다녀왔어요]에서)"><Chips options={['1', '2', '3', '4', '5']} labels={{ 1: '★', 2: '★★', 3: '★★★', 4: '★★★★', 5: '★★★★★' }} value={f.s} onChange={v => up({ s: v })} /></Field>
       <Field label="메모 (위치·팁)"><Area value={f.note} onChange={v => up({ note: v })} placeholder="예: 東口 도보 3분. 현금만" /></Field>
       <Field label="라벨 (이름 옆 작은 표시)"><Text value={f.tag} onChange={v => up({ tag: v })} placeholder="예: 트위터 추천" /></Field>
       <MapFields f={f} up={up} ex="牛かつ いろは 池袋" cnEx="海底捞 王府井" />

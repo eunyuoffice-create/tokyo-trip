@@ -1,16 +1,17 @@
 // 여행 한 개의 일정·맛집·갈 곳: 저장된 것 먼저 그리고 → 서버에서 새로 받고 → 아직 못 보낸 내 수정(대기열)을 위에 얹음.
 // 수정은 화면에 바로 반영(낙관적)하고 send() 로 보냄.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, cache, contentKey, fetchContent, session, type ColName, type Content } from './api'
+import { ApiError, cache, contentKey, fetchContent, session, type ColName, type Content, type Review } from './api'
 import { demoContent, isDemo } from './demo'
 import { onOutbox, pendingOps, send, type Op } from './outbox'
 
 const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order || 0) - (b.order || 0)
 
 export function applyOps(c: Content, ops: Op[]): Content {
-  const next: Content = { ...c, plan: c.plan.slice(), food: c.food.slice(), places: c.places.slice() }
+  const next: Content = { ...c, plan: c.plan.slice(), food: c.food.slice(), places: c.places.slice(), reviews: (c.reviews || []).slice() }
   for (const op of ops) {
     if (op.col === 'meta' && (op.id === 'areas' || op.id === 'placeAreas')) { next[op.id] = (op.data?.list as string[]) || []; continue }
+    if (op.col === 'reviews') { next.reviews = next.reviews!.filter(r => r.id !== op.id); if (op.op === 'set') next.reviews.push({ id: op.id, ...op.data } as Review); continue }
     if (op.col !== 'plan' && op.col !== 'food' && op.col !== 'places') continue
     const list = next[op.col] as { id: string; order?: number }[]
     const i = list.findIndex(x => x.id === op.id)

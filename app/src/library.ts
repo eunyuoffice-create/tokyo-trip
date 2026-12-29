@@ -6,13 +6,14 @@ import { infoDocOf } from './memo/doc'
 import type { Memo } from './useList'
 import { newId } from './useTrip'
 import { isChina } from './util'
+import type { Rv } from './components/Reviews'
 
 export type LibCol = 'food' | 'places' | 'memos'
 export type LibTrip = { id: string; title: string; city: string; country: string; start: string; other?: boolean }   // other = 내가 없는 여행: 보기·담기만 되고 id 는 진짜가 아님
-type Row = (Food | Place) & { trip: string; upd?: number }
+type Row = (Food | Place) & { trip: string; upd?: number; rv?: Rv[] }
 export type Library = { v: string; trips: LibTrip[]; food: (Food & { trip: string })[]; places: (Place & { trip: string })[]; memos?: (Memo & { trip: string; upd?: number })[] }
 /** 여러 여행에 있는 같은 곳은 하나로. from = 이 곳이 있는 여행 이름들 */
-export type LibItem = { key: string; col: LibCol; city: string; area: string; asOf: string; from: string[]; d: Food & Place; m?: Memo; text?: string; cn?: boolean   // cn = 중국에 있는 곳 (지도 버튼이 다름)
+export type LibItem = { key: string; col: LibCol; city: string; area: string; asOf: string; from: string[]; d: Food & Place; m?: Memo; text?: string; rv?: Rv[]; cn?: boolean   // cn = 중국에 있는 곳 (지도 버튼이 다름)
   src: Src[] }   // src = 이 곳이 들어 있는 원본들. 맨 앞이 지금 보여 주는 내용
 export type Src = { trip: string; title: string; other?: boolean; row: { id: string } & Partial<Food & Place & Memo> }
 export const MY = 'my'   // 여행에 안 묶인, 모아보기에 직접 쓴 것 (모두 보고 나만 고침)
@@ -44,13 +45,13 @@ export function libItems(lib: Library, except = ''): LibItem[] {
   const add = (it: LibItem & { upd: number }) => {   // 같은 곳이면 나중에 고친 쪽 내용으로 합침
     const had = out.get(it.key); if (!had) { out.set(it.key, it); return }
     const [top, low] = it.upd > had.upd ? [it, had] : [had, it]
-    out.set(it.key, { ...top, src: [...top.src, ...low.src], from: [...new Set([...had.from, ...it.from])] })
+    out.set(it.key, { ...top, src: [...top.src, ...low.src], from: [...new Set([...had.from, ...it.from])], rv: [...top.rv || [], ...low.rv || []] })
   }
   for (const col of ['food', 'places'] as const) for (const row of [...lib[col] as Row[]].sort((a, b) => (a.order || 0) - (b.order || 0))) {   // 여행 화면과 같은 순서
-    const { trip, upd = 0, ...d } = row, t = trips.get(trip); if (!t || trip === except || !d.n || d.nolib) continue
+    const { trip, upd = 0, rv, ...d } = row, t = trips.get(trip); if (!t || trip === except || !d.n || d.nolib) continue
     const city = d.city || cityOf(t), area = areaOf(col, d), key = [col, city, norm(d.n), norm(area)].join('|')
     const now = month(Date.now()), start = t.start.slice(0, 7)
-    const it = { key, col, city, area, d: d as Food & Place, upd, from: [t.title], src: [{ trip, title: t.title, other: t.other, row: d }], cn: isChina(d.city ? { city: d.city } : t), asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
+    const it = { key, col, city, area, d: d as Food & Place, rv, upd, from: [t.title], src: [{ trip, title: t.title, other: t.other, row: d }], cn: isChina(d.city ? { city: d.city } : t), asOf: d.asOf || (start && start < now ? start : upd ? month(upd) : now) }
     add(it)
   }
   for (const { trip, upd = 0, ...m0 } of [...lib.memos || []].sort((a, b) => memoAt(b) - memoAt(a))) {   // 메모는 order 가 큰 게 위

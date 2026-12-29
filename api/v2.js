@@ -8,6 +8,7 @@
 //                       out = 여행에서 뺀 사람. members 자리는 남겨 두고(번호가 밀리면 지출·메모의 사람이 뒤바뀜) 접속만 막음
 //   joins/<tripId>:<userId>  { at }                 참가 신청 (수락·거절하면 지움)
 //   t:<tripId>:<col>    plan / food / places / meta / memos / expenses / transfers
+//   t:<tripId>:reviews  { s: 1~5, text, by, upd }   다녀온 후기. id = '<food|places>:<카드 id>:<멤버 번호>' (사람마다 하나, 자기 것만 고침)
 //   t:my-<userId>:<food|places|memos>   모아보기에 직접 쓴 것 (여행에 안 속함. 모두 보고 쓴 사람만 고침). 클라이언트는 tripId 'my' 로 부름
 //   images/<id>         사진 (모든 여행 공용, id 는 무작위)
 //
@@ -41,10 +42,11 @@ import { readPayments, readReceipt, usageOf, bumpUsage } from './_lib/receipt.js
 import { migrateLegacy } from './_lib/migrate.js';
 export const config = { maxDuration: 30 };
 
-const TRIP_COLS = new Set(['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers', 'drops']);
-const CONTENT_COLS = ['plan', 'food', 'places', 'meta'];
+const TRIP_COLS = new Set(['plan', 'food', 'places', 'meta', 'memos', 'expenses', 'transfers', 'drops', 'reviews']);
+const CONTENT_COLS = ['plan', 'food', 'places', 'meta', 'reviews'];
 const LIST_COLS = ['expenses', 'transfers', 'memos', 'meta', 'drops'];
 const DROP_DAYS = 7;   // 던져두기: ♡ 없는 글은 글·댓글이 마지막으로 바뀐 때(서버 시각 upd) 뒤 이만큼 지나면 지움
+const REVIEW_RE = /^(food|places):(.+):(\d+)$/;
 const PRIVATE_COLS = new Set(['expenses', 'memos']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;   // userId·tripId (토큰·컬렉션 이름에 들어가므로 좁게)
@@ -251,12 +253,21 @@ export default async function handler(req, res) {
         ...Object.keys(users).map(u => ({ at: 'my-' + u, id: u === userId ? 'my' : hide(u), title: u === userId ? '직접 등록' : '다른 사람이 등록', city: '', country: '', start: '', ...(u !== userId && { other: true }) })),
       ];
       const byCol = new Map(from.flatMap(f => COLS.map(c => [tcol(f.at, c), [c, f]])));
-      const v = 'd' + createHash('sha256').update(JSON.stringify(from)).digest('hex').slice(0, 12) + await db.version([...byCol.keys()]);
+      const people = new Map(trips.map(r => [r.id, r.data.members || []])), revCol = new Map(from.filter(f => people.has(f.at)).map(f => [tcol(f.at, 'reviews'), f])), cols = [...byCol.keys(), ...revCol.keys()];
+      const v = 'e' + createHash('sha256').update(JSON.stringify([from, Object.values(users).map(u => u.name)])).digest('hex').slice(0, 12) + await db.version(cols);
       if (body.v && body.v === v) return ok(res, { unchanged: true, v });
       const info = x => x.data.cat === 'info' && ownerOf(x.data) === null && !['flight', 'hotel'].includes(x.data.type) && x.data.kind !== 'move' && x.id !== 'note-move';
       const undone = xs => Array.isArray(xs) ? xs.map(b => b && typeof b === 'object' && 'done' in b ? { ...b, done: false } : b) : xs;
       const out = { food: [], places: [], memos: [] }, used = new Set();
-      for (const x of await db.allIn([...byCol.keys()])) {
+      const rows = await db.allIn(cols), revs = new Map();   // 후기는 카드에 rv 로 붙임. 내가 없는 여행 것은 별점·글만 (이름·번호·시각 안 보냄)
+      for (const x of rows) {
+        const f = revCol.get(x.col), m = f && REVIEW_RE.exec(x.id); if (!m) continue;
+        const k = tcol(f.at, m[1]) + '/' + m[2], who = users[people.get(f.at)[+m[3]]];
+        if (!revs.has(k)) revs.set(k, []);
+        revs.get(k).push({ s: x.data.s, text: x.data.text || '', ...(!f.other && { who: who ? who.name : '?' }) });
+      }
+      for (const x of rows) {
+        if (revCol.has(x.col)) continue;
         const [col, f] = byCol.get(x.col), { by: _by, ...d } = x.data;
         if (col === 'memos' && !info(x)) continue;
         if (f.other) {
@@ -264,7 +275,8 @@ export default async function handler(req, res) {
           if (/완료/.test(String(d.res || ''))) delete d.res;
           if (col === 'memos') { d.blocks = undone(d.blocks); d.items = undone(d.items); }
         }
-        used.add(f.id); out[col].push({ ...d, id: x.id, trip: f.id });
+        const rv = revs.get(x.col + '/' + x.id);
+        used.add(f.id); out[col].push({ ...d, id: x.id, trip: f.id, ...(rv && { rv }) });
       }
       return ok(res, { v, ...out, trips: from.filter(f => !f.other || used.has(f.id)).map(({ at: _at, ...f }) => f) });
     }
@@ -412,6 +424,14 @@ export default async function handler(req, res) {
       for (const op of ops) if (!(TRIP_COLS.has(op.col) || op.col === 'images') || !ID_RE.test(String(op.id || '')) || !['set', 'update', 'delete'].includes(op.op)) return fail(res, 400, 'bad op');
       if (own && ops.some(op => !['food', 'places', 'memos', 'images'].includes(op.col))) return fail(res, 400, 'bad op');
       for (const op of ops) if (op.col === 'images' && op.data && typeof op.data.data === 'string' && op.data.data.length > 600000) return fail(res, 413, '사진이 너무 커요');
+      for (const op of ops) if (op.col === 'reviews') {   // 후기: 여행 멤버가 자기 번호로만. 내용은 별점과 글만 받음
+        const m = REVIEW_RE.exec(String(op.id));
+        if (me === null || !m || m[3] !== String(me)) return fail(res, 403, 'forbidden');
+        if (op.op === 'delete') continue;
+        const s = op.data && op.data.s;
+        if (op.op !== 'set' || !Number.isInteger(s) || s < 1 || s > 5) return fail(res, 400, 'bad op');
+        op.data = { s, text: String(op.data.text || '').trim().slice(0, 200) };
+      }
       const by = me === null ? 'u:' + userId : me;
       for (const op of ops) {
         const col = op.col === 'images' ? 'images' : tcol(tripId, op.col), id = String(op.id);

@@ -9,6 +9,7 @@ import { send, type Op } from '../outbox'
 import { SyncLine } from '../ui'
 import type { Memo } from '../useList'
 import { dateRange, todayLocal } from '../util'
+import { RvList } from './Reviews'
 import { Sheet, useToast } from './Sheet'
 import { AsOf, EditBtn, Note, SpotLinks } from './Spot'
 
@@ -52,6 +53,7 @@ function Browser({ items, col, setCol, home, picked, setPicked, isAdded = none, 
       <div className="muted small">{[word ? x.city : '', x.area, x.d.k, x.d.pr].filter(Boolean).join(' · ')}</div>
       {(x.d.h || x.d.closed) && <div className="small">{[x.d.h, x.d.closed].filter(Boolean).join(' · ')}</div>}
       {(x.d.note || x.d.loc) && <Note text={x.d.note || x.d.loc || ''} />}
+      {x.rv && <RvList rv={x.rv} />}
       <div className="muted small lib-from">{x.from[0]}{x.from.length > 1 && ` 외 ${x.from.length - 1}`}<AsOf at={x.asOf} /></div>
       {x.m && <MemoPeek m={x.m} />}
       <SpotLinks q={x.d.q} n={x.d.n} addr={x.d.addr} at={{ cn: !!x.cn, city: x.city }} links={x.d.links} link={x.d.link} />

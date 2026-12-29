@@ -20,6 +20,7 @@ import LedgerView from '../ledger/LedgerView'
 import MemoView, { TripInfoSheet } from '../memo/MemoView'
 import { DropDock, KeepSheet } from '../memo/Drops'
 import { norm } from '../library'
+import { ReviewBtn, ReviewCtx, ReviewSheet, SpotReviews, useVisited, VisitedChip, type RvTarget } from '../components/Reviews'
 import { ToPlanBtn, ToPlanSheet, type Pick } from '../components/ToPlan'
 import { DaySheet, dayStops, MapBtn, MapCtx, planSpot } from '../components/Maps'
 import { dateRange, dday, dirUrl, hasHan, isChina, mapQuery, md, routesOf, todayLocal, weekday } from '../util'
@@ -60,6 +61,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const closeKeep = useCallback(() => setKeep(null), [])
   const [toPlan, setToPlan] = useState<Pick | null>(null)   // [+ 일정]
   const closeToPlan = useCallback(() => setToPlan(null), [])
+  const [rv, setRv] = useState<RvTarget | null>(null), closeRv = useCallback(() => setRv(null), [])   // [다녀왔어요]
   const closeLib = useCallback(() => setLib(null), [])
   const [areaEdit, setAreaEdit] = useState<'food' | 'places' | null>(null)
   const closeAreas = useCallback(() => setAreaEdit(null), [])
@@ -81,6 +83,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, [save])
 
   const mapAt = useMemo(() => ({ cn: !!c && isChina(c.trip), city: c?.trip.city || '' }), [c])
+  const rvCtx = useMemo(() => ({ me: c ? c.me : null, people: c?.trip.members.map(m => m.name) || [], reviews: c?.reviews || [], open: setRv }), [c])
   const today = todayLocal()
   const days = useMemo(() => c ? uniq([...rangeDays(c.trip.start, c.trip.end), ...c.plan.map(p => p.day)]).sort() : [], [c])
   const curDay = days.includes(day) ? day : (days.includes(today) ? today : days[0] || '')
@@ -107,7 +110,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const editItem = <T extends { id: string },>(list: T[]) => edit?.id ? list.find(x => x.id === edit.id) || null : null
 
   return (
-    <MapCtx.Provider value={mapAt}><div className="page has-tabs has-bar">
+    <MapCtx.Provider value={mapAt}><ReviewCtx.Provider value={rvCtx}><div className="page has-tabs has-bar">
       <header className="top">
         <div className="tt">
           <h1><button type="button" aria-label={`${t.title} · 내 여행 목록 열기`} onClick={() => setMenu('trips')}>{t.title}<i className="chev" aria-hidden="true" /></button></h1>
@@ -143,6 +146,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
       {tripInfo && <TripInfoSheet tripId={tripId} d={L.d} start={t.start} end={t.end} write={L.write} onClose={() => setTripInfo(false)} />}
       {keep && <KeepSheet drop={keep} tripId={tripId} c={c} foodAreas={foodAreas} placeAreas={placeAreas} groups={groups} writeTrip={write} writeList={L.write} onClose={closeKeep} />}
       {toPlan && <ToPlanSheet pick={toPlan} plan={c.plan} days={days} defaultDay={curDay} onSave={addToPlan} onClose={closeToPlan} />}
+      {rv && <ReviewSheet x={rv} onSave={(ops, msg) => { setRv(null); save(ops, msg) }} onClose={closeRv} />}
       {lib && <LibrarySheet col={lib} trip={t} list={lib === 'food' ? c.food : lib === 'places' ? c.places : L.d?.memos || []} write={lib === 'memos' ? L.write : write} onClose={closeLib} />}
       {areaEdit && <AreasEditor col={areaEdit} areas={areaEdit === 'food' ? foodAreas : placeAreas} food={c.food} places={c.places} onClose={closeAreas} onSave={(ops, renamed) => {
         setAreaEdit(null); (areaEdit === 'food' ? setArea : setPlaceArea)(a => renamed[a] || a); save(ops, '지역을 고쳤어요')
@@ -152,7 +156,7 @@ function TripPage({ user, onLogout }: { user: User; onLogout: () => void }) {
         defaultArea={area !== '전체' ? area : foodAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
       {edit?.col === 'places' && <PlaceEditor item={editItem(c.places)} draft={c.places.some(p => themesOf(p).includes(theme)) ? { th: [theme] } : undefined} groups={groups} areas={placeAreas.length ? placeAreas : uniq([t.city, '기타'])} places={c.places}
         defaultArea={placeAreas.includes(placeArea) ? placeArea : placeAreas[0] || t.city || '기타'} onSave={save} onClose={() => setEdit(null)} />}
-    </div></MapCtx.Provider>
+    </div></ReviewCtx.Provider></MapCtx.Provider>
   )
 }
 
@@ -250,22 +254,25 @@ function FoodView({ plan, onPlan, food, areas, area, setArea, onAreas, onEdit, o
   plan: PlanItem[]; onPlan: (x: Food) => void; food: Food[]; areas: string[]; area: string; setArea: (a: string) => void; onAreas: () => void; onEdit: (id: string) => void; onReorder: (items: Food[]) => void
 }) {
   const cur = area === '전체' || areas.includes(area) ? area : '전체'
-  const [q, setQ] = useState(''), word = norm(q)
-  const list = word ? food.filter(f => hit(word, [f.n, f.a, f.t, f.k, f.note, f.tag])) : cur === '전체' ? food : food.filter(f => (f.a || '기타') === cur)
+  const [q, setQ] = useState(''), word = norm(q), been = useVisited('food'), [beenPick, setBeen] = useState(false), anyBeen = food.some(been), onlyBeen = beenPick && anyBeen
+  const inArea = cur === '전체' ? food : food.filter(f => (f.a || '기타') === cur)
+  const list = word ? food.filter(f => hit(word, [f.n, f.a, f.t, f.k, f.note, f.tag])) : onlyBeen ? inArea.filter(been) : inArea
   return <>
     {food.length >= SEARCH_FROM && <SearchBox label="맛집" value={q} onChange={setQ} />}
     {word ? <p className="hint found" role="status">{list.length ? `${list.length}곳 찾았어요` : '찾는 맛집이 없어요'}</p> : <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />}
-    {!word && !list.length && <div className="card empty">{food.length ? `${cur}에는 아직 맛집이 없어요.` : '아직 맛집이 없어요.'} 아래 [맛집 추가]로 넣어요.</div>}
+    {!word && anyBeen && <div className="chips scroll sub-chips"><VisitedChip n={inArea.filter(been).length} on={onlyBeen} onClick={() => setBeen(!onlyBeen)} /></div>}
+    {!word && !list.length && <div className="card empty">{onlyBeen ? `${cur}에는 아직 다녀온 맛집이 없어요.` : <>{food.length ? `${cur}에는 아직 맛집이 없어요.` : '아직 맛집이 없어요.'} 아래 [맛집 추가]로 넣어요.</>}</div>}
     <SortableList ids={list.map(x => x.id)} onReorder={ids => onReorder(ids.map(id => list.find(x => x.id === id)!))}>
       <div className="grid">{list.map(f => (
         <SortableItem key={f.id} id={f.id}>
           <article className="card spot">
             <EditBtn onClick={() => onEdit(f.id)} />
-            <div className="spot-h"><h3>{f.n}{f.tag && <span className="tag">{f.tag}</span>}</h3>{f.s ? <span className="stars">{'★'.repeat(f.s)}</span> : null}</div>
+            <div className="spot-h"><h3>{f.n}{f.tag && <span className="tag">{f.tag}</span>}</h3>{f.s ? <span className="stars">추천 {'★'.repeat(f.s)}</span> : null}</div>
             <div className="muted small">{[f.a, f.k, f.pr].filter(Boolean).join(' · ')}<AsOf at={f.asOf} /></div>
             {(f.h || f.closed) && <div className="small">{[f.h, f.closed].filter(Boolean).join(' · ')}</div>}
             {f.note && <Note text={f.note} />}
-            <SpotLinks q={f.q} n={f.n} addr={f.addr} at={spotAt(f.city)} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /></SpotLinks>
+            <SpotReviews col="food" id={f.id} />
+            <SpotLinks q={f.q} n={f.n} addr={f.addr} at={spotAt(f.city)} links={f.links} link={f.link}><ToPlanBtn pick={{ col: 'food', x: f }} plan={plan} onClick={() => onPlan(f)} /><ReviewBtn col="food" id={f.id} n={f.n} /></SpotLinks>
           </article>
         </SortableItem>
       ))}</div>
@@ -281,20 +288,23 @@ function PlacesView({ plan, onPlan, places, areas, area, setArea, theme, setThem
   const [q, setQ] = useState(''), word = norm(q)
   const inArea = cur === '전체' ? places : places.filter(p => (p.area || '기타') === cur)
   const themes = uniq(places.flatMap(themesOf)), th = themes.includes(theme) ? theme : ''
+  const been = useVisited('places'), [beenPick, setBeen] = useState(false), anyBeen = places.some(been), onlyBeen = beenPick && anyBeen
+  const shown = word || !onlyBeen ? places : places.filter(been)
   const groups = useMemo(() => {
     const m = new Map<string, Place[]>()
-    for (const p of places) { if (word ? !hit(word, [p.n, p.area, p.g, p.k, p.loc, p.tag, ...themesOf(p)]) : (cur !== '전체' && (p.area || '기타') !== cur) || (th && !themesOf(p).includes(th))) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
+    for (const p of shown) { if (word ? !hit(word, [p.n, p.area, p.g, p.k, p.loc, p.tag, ...themesOf(p)]) : (cur !== '전체' && (p.area || '기타') !== cur) || (th && !themesOf(p).includes(th))) continue; const k = p.g || '그 외'; if (!m.has(k)) m.set(k, []); m.get(k)!.push(p) }
     return [...m.entries()].sort((a, b) => +(b[0] === cur) - +(a[0] === cur))   // 제목을 생략하는 묶음은 맨 위로 (다른 묶음 밑에 붙어 보이지 않게)
-  }, [places, cur, th, word])
+  }, [shown, cur, th, word])
   const found = groups.reduce((n, g) => n + g[1].length, 0)
   const plain = (g: string) => (!word && g === cur) || (groups.length === 1 && g === '그 외')   // 탭 이름과 같거나 묶음을 안 쓰면 작은 제목 생략
   return <>
     {places.length >= SEARCH_FROM && <SearchBox label="갈 곳" value={q} onChange={setQ} />}
     {word ? <p className="hint found" role="status">{found ? `${found}곳 찾았어요` : '찾는 곳이 없어요'}</p> : <AreaChips areas={areas} cur={cur} setArea={setArea} onAreas={onAreas} />}
-    {!word && themes.length > 0 && <div className="chips scroll sub-chips" role="group" aria-label="테마">
+    {!word && (themes.length > 0 || anyBeen) && <div className="chips scroll sub-chips" role="group" aria-label="테마·다녀온 곳">
+      {anyBeen && <VisitedChip n={inArea.filter(p => been(p) && (!th || themesOf(p).includes(th))).length} on={onlyBeen} onClick={() => setBeen(!onlyBeen)} />}
       {themes.map(x => <button key={x} type="button" className="chip sm" aria-pressed={x === th} onClick={() => setTheme(x === th ? '' : x)}># {x} <span className="sub">{inArea.filter(p => themesOf(p).includes(x)).length}</span></button>)}
     </div>}
-    {!word && !groups.length && <div className="card empty">{places.length ? `${[cur === '전체' ? '' : cur, th].filter(Boolean).join(' · ')}에는 아직 갈 곳이 없어요.` : '아직 갈 곳이 없어요.'} 아래 [장소 추가]로 넣어요.</div>}
+    {!word && !groups.length && <div className="card empty">{places.length ? `${[cur === '전체' ? '' : cur, th].filter(Boolean).join(' · ')}에는 아직 ${onlyBeen ? '다녀온 곳이' : '갈 곳이'} 없어요.` : '아직 갈 곳이 없어요.'}{!onlyBeen && ' 아래 [장소 추가]로 넣어요.'}</div>}
     {groups.map(([g, ps]) => (
     <section key={g}>
       {!plain(g) && <h2 className="sec-h">{g}</h2>}
@@ -308,7 +318,8 @@ function PlacesView({ plan, onPlan, places, areas, area, setArea, theme, setThem
               {themesOf(p).length > 0 && <div className="pills">{themesOf(p).map(x => <span key={x} className="pill"># {x}</span>)}</div>}
               {p.h && <div className="small">{p.h}</div>}
               {p.loc && <Note text={p.loc} />}
-              <SpotLinks q={p.q} n={p.n} addr={p.addr} at={spotAt(p.city)} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /></SpotLinks>
+              <SpotReviews col="places" id={p.id} />
+              <SpotLinks q={p.q} n={p.n} addr={p.addr} at={spotAt(p.city)} links={p.links} link={p.link}><ToPlanBtn pick={{ col: 'places', x: p }} plan={plan} onClick={() => onPlan(p)} /><ReviewBtn col="places" id={p.id} n={p.n} /></SpotLinks>
             </article>
           </SortableItem>
         ))}</div>

@@ -463,8 +463,8 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .pay-err { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; }
 
 /* ---------- 일정에 넣기 · 여행 안 검색 ---------- */
-.toplan { color: var(--muted); border-style: dashed; }
-.toplan.on { color: var(--accent); border-style: solid; border-color: transparent; background: var(--accent-soft); }
+.toplan, .rvbtn { color: var(--muted); border-style: dashed; }
+.toplan.on, .rvbtn.on { color: var(--accent); border-style: solid; border-color: transparent; background: var(--accent-soft); }
 .toplan-n { font-size: 17px; }
 .found { margin: 0 2px 10px; }
 
@@ -488,3 +488,17 @@ input[type=date] { min-width: 0; max-width: 100%; }
 .stop > .btn { flex: none; }
 .stops .off .stop > i { background: var(--line); color: var(--muted); }
 .leg { display: inline-block; padding: 2px 0 8px 14px; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
+
+/* 다녀왔어요 (별점·한 줄 후기) */
+.rv { font-size: 13px; }
+.rv-sum { padding: 6px 4px 6px 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
+.rv-sum b { color: #8A5A00; }
+.rv-sum .chev { display: inline-block; margin: 0 0 3px 8px; }
+.rv-sum[aria-expanded="true"] .chev { transform: rotate(-135deg); margin-bottom: -1px; }
+.rv ul { display: grid; gap: 8px; margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); list-style: none; }
+.rv-who { margin-right: 6px; font-weight: 700; }
+.rv li p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-pick { display: flex; justify-content: center; gap: 4px; }
+.rv-pick button { width: 52px; height: 52px; border: 0; background: none; color: var(--line); font-size: 36px; line-height: 1; }
+.rv-pick button.on { color: #E2A100; }
+.rv-word { margin: 2px 0 0; text-align: center; }
