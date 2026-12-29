@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { overCard } from '../components/Sortable'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { ReactNode } from 'react'
@@ -20,7 +21,7 @@ function SortRows<T extends { id: string }>({ items, onChange, children }: { ite
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const end = (e: DragEndEvent) => { const { active, over } = e; if (!over || active.id === over.id) return
     const a = items.findIndex(x => x.id === active.id), b = items.findIndex(x => x.id === over.id); if (a >= 0 && b >= 0) onChange(arrayMove(items, a, b)) }
-  return <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+  return <DndContext sensors={sensors} collisionDetection={overCard} onDragEnd={end}>
     <SortableContext items={items.map(x => x.id)} strategy={verticalListSortingStrategy}>{items.map(it => <SortRow key={it.id} id={it.id}>{grip => children(it, grip)}</SortRow>)}</SortableContext>
   </DndContext>
 }
