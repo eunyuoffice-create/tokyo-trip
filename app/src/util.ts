@@ -21,10 +21,10 @@ export const dirUrl = (f: string, t: string, mode = 'transit') =>
 /** 우리가 만든 구글맵 검색 주소면 검색어를 꺼냄 */
 export function mapQuery(u?: string) { try { const x = new URL(u || ''); return /(^|\.)google\.com$/.test(x.hostname) && x.pathname.startsWith('/maps/search') ? x.searchParams.get('query') || '' : '' } catch { return '' } }
 export const routesOf = (it: PlanItem): Route[] => it.r ? (Array.isArray(it.r) ? it.r : [it.r]) : []
-/** 여러 곳을 순서대로 잇는 구글맵 길찾기. 경유지는 한 번에 9곳까지라 넘으면 나눔 (이어지는 곳은 겹침). 대중교통은 경유지를 못 써서 이동수단은 안 정함 */
+/** 여러 곳을 순서대로 잇는 구글맵 길찾기. 경유지는 휴대폰 브라우저에서 3곳까지라 5곳씩 나눔 (이어지는 곳은 겹침). 대중교통은 경유지를 못 써서 이동수단은 안 정함 */
 export function dayUrls(qs: string[]) {
   const xs = qs.filter((q, i) => q !== qs[i - 1]), out: string[] = [], e = encodeURIComponent
-  for (let i = 0; i < xs.length - 1; i += 10) { const p = xs.slice(i, i + 11), mid = p.slice(1, -1); out.push(`https://www.google.com/maps/dir/?api=1&origin=${e(p[0])}&destination=${e(p[p.length - 1])}` + (mid.length ? '&waypoints=' + e(mid.join('|')) : '')) }
+  for (let i = 0; i < xs.length - 1; i += 4) { const p = xs.slice(i, i + 5), mid = p.slice(1, -1); out.push(`https://www.google.com/maps/dir/?api=1&origin=${e(p[0])}&destination=${e(p[p.length - 1])}` + (mid.length ? '&waypoints=' + e(mid.join('|')) : '')) }
   return out
 }
 

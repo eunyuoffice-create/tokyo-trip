@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom'
 
 /* 아래에서 올라오는 시트 (PC 는 가운데 모달). 바깥을 누르거나 Esc 로 닫힘 */
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
+    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape' || (e.target as Element).closest?.('input,textarea,select') || [...document.querySelectorAll('.sheet-ov')].pop() !== box.current) return; e.stopImmediatePropagation(); onClose() }   // 겹쳐 있으면 맨 위 창만. 글 쓰는 중에는 안 닫음
+    document.addEventListener('keydown', onKey, true)   // 창 안에서 누른 키는 위로 안 올라오므로(아래 stopPropagation) 먼저 받음
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+    return () => { document.removeEventListener('keydown', onKey, true); document.body.style.overflow = prev }
   }, [onClose])
   return createPortal(
     // 포털이어도 React 이벤트는 부모 컴포넌트로 올라가므로(카드 안에서 연 시트), 끌기 감지가 시트 안 누름을 받지 않게 막음
-    <div className="sheet-ov" onMouseDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose() }}
+    <div ref={box} className="sheet-ov" onMouseDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose() }}
       onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-h"><h2>{title}</h2><button type="button" className="btn ghost sm" onClick={onClose}>닫기</button></div>

@@ -17,7 +17,7 @@ export function MapBtn({ at, label, className = 'btn sm', ...s }: Spot & { label
 }
 
 export function TaxiSheet({ q, n, addr, tel, zh, city, onClose }: Spot & { city: string; onClose: () => void }) {
-  const toast = useToast(), big = zh || q, han = hasHan(big) || hasHan(addr)
+  const toast = useToast(), big = zh && hasHan(zh) ? zh : q, han = hasHan(big) || hasHan(addr)
   return <Sheet title="지도·택시" onClose={onClose}>
     <div className="taxi">
       {n && n !== q && <p className="muted">{n}</p>}
